@@ -1,121 +1,68 @@
 # security-audit
 
-This fork of [Cloudflare's security-audit skill](https://github.com/cloudflare/security-audit-skill) offers two modes to coding agents.
+对指定目录进行静态代码审计，检查安全漏洞和企业安全规范。审计只读取源码和配置，不运行目标代码。
 
-| Mode | Claude Code command | Result |
-| --- | --- | --- |
-| Six-phase audit (六阶段审计) | `/security-audit audit <directory>` | A coverage ledger, verified records, and a report with any unresolved items. |
-| Threat modeling (威胁建模) | `/security-audit threat <directory>` | One draft with assumptions marked, or suggested edits if a model already exists. |
+## 用法
 
-## For humans
-
-Start your agent outside the target repository to avoid loading its instructions and settings. After [installation](#install), enter one command in the agent chat. Replace `./repo` with the repository directory.
+在 Agent 中输入以下命令，即可按默认的 `standard` 档位审计当前目录。
 
 ```text
-/security-audit audit ./repo
-/security-audit audit deep ./repo
-/security-audit threat ./repo
+/security-audit audit .
 ```
 
-`audit` defaults to `standard`. To choose a profile, put `quick`, `standard`, or `deep` before the directory. `threat` takes only the directory. Use `.` for the current directory, `./deep` for a directory named `deep`, and double quotes for paths with spaces, as in `/security-audit audit deep "./my project"`.
+将 `./repo` 换成目标代码仓库的路径。路径含空格时用双引号包裹，例如 `"./my project"`。
 
-In Codex, use `$security-audit` in place of `/security-audit` with the same arguments. See [Command syntax](skills/security-audit/SKILL.md#command-syntax) for the full list.
+| 命令 | 用途 |
+| --- | --- |
+| `/security-audit audit ./repo` | 标准审计，默认执行六阶段流程 |
+| `/security-audit audit quick ./repo` | 快速审计，执行一轮检查并列出未覆盖项 |
+| `/security-audit audit deep ./repo` | 深度审计，按子系统和生命周期细分任务，增加独立复查 |
+| `/security-audit threat ./repo` | 单独进行威胁建模，不执行代码审计 |
 
-**Run it in a container.** The skill reads code that you may not trust, with an agent that can run commands as you. It works in a normal harness session on your machine, but we expect you to run the agent in a disposable container or VM, for example Docker or Podman (Docker in WSL2 on Windows). This is trivial to port to [Cloudflare Containers](https://developers.cloudflare.com/containers/). Mount the repository read-only, give the agent one writable output directory, allow network access only to your model provider (the kit does not do this by default; see `Network` in [Running in a container](containers/README.md#network)), and do not mount your home directory. See [Running in a container](containers/README.md).
+在 Codex 中可用 `$security-audit` 替换 `/security-audit`，其余参数相同。
 
-To install it, give your agent this README and ask it to install the skill (`For agents`, `Install`).
+## 代码审计
 
-To contribute, read [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability in the skill, read [SECURITY.md](SECURITY.md).
+### 审计范围
 
-## For agents
+- **身份与权限**　检查身份认证、会话管理、访问控制和跨租户越权。
+- **输入与数据处理**　检查注入、文件与路径处理、解析与反序列化、敏感信息泄露。
+- **业务逻辑**　检查流程绕过、并发竞争、状态变化和跨组件信任边界。
+- **密码与密钥**　检查加密算法、随机数、凭据和证书的使用。
+- **专项检查**　根据仓库实际情况检查内存与二进制安全、Web 协议与认证、云与部署配置、RPC 与消息传递、资源消耗与可用性。
 
-### Install
+### 六阶段流程
 
-Clone the repository:
+1. **梳理架构**，识别入口、信任边界和审计范围，建立覆盖清单。
+2. **分配检查**，按清单审查代码，同步逐行检查企业安全规范。
+3. **复核候选问题**，由独立审查者核对源码证据，记录缺失事实。
+4. **校验结果**，检查报告数据、源码位置和覆盖记录是否一致。
+5. **复核结论**，核实问题定性、严重等级和规范偏差。
+6. **生成报告**，分别列出静态确认的问题、待验证项、规范偏差和覆盖缺口。
 
-```bash
-git clone https://github.com/f27691734/sn0w1e_skill.git ~/src/sn0w1e_skill
-```
+### 企业安全规范
 
-Copy the skill directory into the skills directory of your harness. Copy it, with links resolved, rather than linking to the clone: a skill that changes during an audit mixes two versions.
+三个审计档位均要求逐行检查范围内的文本文件，包括注释、配置和脚本。每个行段都要对照[全部十条规范](skills/security-audit/SECURITY-STANDARDS.md)逐项记录判断。
 
-| Harness | Skills directory |
-|---------|------------------|
-| OpenCode | `~/.config/opencode/skills/` |
-| Claude Code | `~/.claude/skills/` |
-| Codex | `~/.codex/skills/` |
-| Antigravity (`agy`) | `~/.gemini/config/skills/` |
-| GitHub Copilot | `~/.copilot/skills/` (or `.github/skills/` per repository) |
-| Pi / oh-my-pi (`omp`) | `~/.omp/agent/skills/` |
+| 编号 | 检查内容 |
+| --- | --- |
+| SC-ORG-01 至 03 | 敏感信息禁止打印、禁止明文存储、传输必须加密 |
+| SC-ORG-04 | 禁止绑定 IPv4 全零监听地址 `0.0.0.0` |
+| SC-ORG-05 | 安全用途必须使用密码学安全随机数 |
+| SC-ORG-06 | 禁止仅用注释停用功能 |
+| SC-ORG-07 至 09 | 禁止私有加解密算法、不安全算法与参数、不安全协议 |
+| SC-ORG-10 | 日志中的个人信息必须脱敏 |
 
-```bash
-SKILLS=~/.config/opencode/skills   # the directory of your harness, from the table
-mkdir -p "$SKILLS"
-cp -rL ~/src/sn0w1e_skill/skills/security-audit "$SKILLS/"
-ls "$SKILLS/security-audit/SKILL.md"   # check: the harness reads this file
-```
+规范偏差单独列出，不计入漏洞等级统计。报告只描述数据类别，不回显敏感信息或个人信息原值。未完成的检查会标明覆盖缺口。
 
-In a container, copy the skill files into the image in the same way: `containers/Dockerfile` copies them.
+## 查看审计结果
 
-If your harness version uses another directory, check its documentation; then start a new session and ask the agent which skills it has: `security-audit` must be in the list. To update, pull and copy again. The scripts need Node 18 or later and git; they have no other dependencies.
+报告默认保存在 `~/security-audit-skill/<仓库名>/run-<序号>/`。先打开 `REPORT.md` 查看结论、企业规范检查结果和实际覆盖范围。
 
-### Choose a mode
+| 结论 | 判定依据 | 严重等级 |
+| --- | --- | --- |
+| 静态确认 | 源码证据充分，且通过独立复核 | 保留 |
+| 待验证 | 仍依赖运行环境、部署配置或其他缺失事实 | 不评级 |
+| 已排除 | 源码证据推翻了候选问题 | 不评级 |
 
-[SKILL.md](skills/security-audit/SKILL.md#operating-modes) defines the two modes. If the request is ambiguous, ask the user to choose before starting work. Loading the skill alone authorizes neither an audit nor a file write.
-
-### Threat modeling
-
-Follow [THREAT-MODEL.md](skills/security-audit/THREAT-MODEL.md#write-the-first-version). One agent reads the source without executing it. The only output file is the requested draft, by default `THREAT-MODEL.md` at the repository root. Mark assumptions for owner review. If a model exists, suggest revisions without overwriting it.
-
-### Six-phase audit
-
-An explicit security audit uses all six phases. The `quick`, `standard` (default), and `deep` profiles adjust coverage within this mode. The audit reads an existing threat model as input. The default output directory is `~/security-audit-skill/<repo-name>/run-<N>`.
-
-The audit uses independent reviewers with [approval and isolation](skills/security-audit/DELEGATION.md). It reads the selected repository without running target code, consulting other repositories or looking up advisories.
-
-1. **Reconnaissance** -- map architecture, trust boundaries, input surfaces, prior evidence, and deterministic coverage in `architecture.md` and `coverage-ledger.json`.
-2. **Coverage-led hunting** -- assign isolated hunters from ledger units, record their checks, and use coverage critics to find gaps.
-3. **Candidate validation** -- give every unique candidate to a fresh verifier that tries to disprove it.
-4. **Structured output** -- write `static_confirmed`, `needs_validation`, and `rejected` records to `findings.json` and validate them against `report-schema.json`.
-5. **Independent record verification** -- fresh agents verify final source claims. Material replacements receive another independent verifier.
-6. **Target-neutral reporting** -- derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the verified records and coverage ledger.
-
-The parent runs `validate-coverage-ledger.cjs` after creating the ledger and after each later ledger update. It runs `validate-findings.cjs` in Phase 4 and again after every Phase 5 replacement.
-
-Only independently reviewed, source-established findings receive severity (静态确认, `static_confirmed`). Runtime-dependent conclusions stay unrated with concrete blockers (待验证, `needs_validation`). Disproved candidates are `rejected`. The new schema rejects legacy `confirmed` records and execution, remediation and validation-plan fields. Reassess old evidence before reuse. Standards deviations retain their rule, location and redacted facts without a fix field.
-
-Multiple runs against the same repo are additive. The skill uses prior ledgers and findings to target gaps, revalidate changed source, and carry forward current-source evidence without treating stale or unresolved work as covered.
-
-### Enterprise standards in audit
-
-All three audit profiles check [SC-ORG-01 through SC-ORG-10](skills/security-audit/SECURITY-STANDARDS.md) as part of the six phases. The commands and threat modeling workflow are unchanged. The same reviewers check assigned line ranges. The parent keeps redacted results in `standards-results.jsonl` and includes **企业安全规范检查** in `REPORT.md`, separate from vulnerability verdicts.
-
-The [inventory](skills/security-audit/RECONNAISSANCE.md#standards-inventory) covers authorized files including comments, tests, configuration and scripts. Use a clean read-only target and an external output directory. The [final check](skills/security-audit/VALIDATION-AND-REPORTING.md#phase-4-write-and-validate-findingsjson) compares the inventory with the current snapshot, checks all ten decisions per range and reports gaps. A complete review can still contain deviations or unresolved questions.
-
-### Files
-
-| File | Purpose |
-|------|---------|
-| `SKILL.md` | Operating modes, core principles, platform terminology, six-phase setup and workflow, and audit anti-patterns |
-| `RECONNAISSANCE.md` | Six-phase audit: Phase 1 reconnaissance prompts and synthesis instructions |
-| `HUNTING.md` | Six-phase audit: Phase 2 orchestration, hunting methodology, and validation rules |
-| `ATTACK-CLASSES.md` | Core, absent-control, wildcard, and obvious-things attack prompts |
-| `MEMORY-SAFETY-AND-BINARY.md` | Memory-safety, binary, and kernel hunting classes for native targets |
-| `WEB-PROTOCOL-AND-AUTH.md` | HTTP request-framing, cache, and authentication-protocol hunting classes for HTTP-protocol and auth targets |
-| `CLOUD-AND-DEPLOYMENT.md` | IAM, infrastructure-as-code, container, serverless, ingress, and runtime-configuration hunting classes |
-| `PROTOCOLS-RPC-AND-MESSAGING.md` | RPC, serialization, queue, broker, webhook, and streaming-protocol hunting classes |
-| `RESOURCE-EXHAUSTION-AND-AVAILABILITY.md` | Shared resource, quota, queue, worker, and operator-spend hunting classes |
-| `VALIDATION-AND-REPORTING.md` | Phases 3–6 candidate validation, structured output, record verification, and reporting |
-| `report-schema.json` | JSON schema for all three `findings.json` verdicts |
-| `validate-findings.cjs` | Zero-dependency validator for `findings.json` in Phases 4 and 5 |
-| `validate-findings.test.cjs` | Findings-validator tests and producer-compatible fixture checks |
-| `validate-coverage-ledger.cjs` | Zero-dependency validator for `coverage-ledger.json` in Phases 1–5 |
-| `validate-coverage-ledger.test.cjs` | Coverage-ledger validator tests |
-| `safe-open.cjs` | Zero-dependency helper that both validators use to open an input file without following a link |
-| `safe-open.test.cjs` | Safe-open helper tests, with simulated Windows and other platforms |
-| `DELEGATION.md`, `delegate/run-agents.cjs` | Starting the agents when the harness cannot start subagents: what to tell the user, the limits of each agent, and a reference script for one harness. It asks the user first. |
-| `THREAT-MODEL.md` | Format and rules of the threat model file in a reviewed repository, and how to write the first version |
-
-## License
-
-MIT -- see [LICENSE](LICENSE).
+`FINDINGS-DETAIL.md` 记录静态确认问题的代码位置、证据和影响。`NEEDS-VALIDATION.md` 列出待验证项及缺少的事实。
