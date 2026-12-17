@@ -5,7 +5,7 @@
     "oneOf": [
       {
         "type": "object",
-        "description": "A vulnerability independently verified from source and checked-in configuration alone.",
+        "description": "A issue independently verified from source and checked-in configuration alone.",
         "properties": {
           "verdict": {
             "type": "string",
