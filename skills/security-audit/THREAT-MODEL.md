@@ -2,13 +2,13 @@
 
 A threat model file is a short statement by the owners of the code. It says who can attack the system and through which code, which properties must hold, which kinds of defect the owners want found, which kinds they do not act on, and what a finding must show before they accept it.
 
-Diff review mode reads it on every merge request. A unit review puts it into the packet of each unit. A six-phase audit reads it before reconnaissance. In every mode it decides three things:
+A six-phase audit reads the file before reconnaissance. The model guides three decisions.
 
 - **Where to look.** The surfaces, invariants, and wanted classes get the most attention and most of the budget.
 - **What to report.** A candidate in a class that the owners do not act on is dropped.
 - **How to validate.** The validation rules say what evidence makes a candidate a finding.
 
-Keep it in the repository as `THREAT-MODEL.md` at the root, or at one of `docs/threat-model.md`, `docs/security/threat-model.md`, `.security/threat-model.md`. The owners review changes to it like changes to code. When no known path exists, the tools use the tracked file named `threat-model`, `threat_model`, `threat model`, or `threatmodel` (any case; `.md`, `.markdown`, or `.txt`) that is the least deep, then first in alphabetical order. They ignore such a file under `node_modules/`, `vendor/`, `third_party/`, `test/`, `tests/`, `__tests__/`, or `fixtures/` (`diff-review/build-packet.cjs` `findThreatModelPath`).
+Keep it in the repository as `THREAT-MODEL.md` at the root, or at one of `docs/threat-model.md`, `docs/security/threat-model.md`, `.security/threat-model.md`. The owners review changes to it like changes to code. When no known path exists, use the tracked file named `threat-model`, `threat_model`, `threat model`, or `threatmodel` (any case; `.md`, `.markdown`, or `.txt`) that is the least deep, then first in alphabetical order. Ignore such a file under `node_modules/`, `vendor/`, `third_party/`, `test/`, `tests/`, `__tests__/`, or `fixtures/`.
 
 ## How strong it is
 
@@ -23,7 +23,7 @@ The file changes what a run looks for, what it reports, and how it validates. It
 
 ## Format
 
-Use these headings and identifiers. `diff-review/build-packet.cjs` reads the `paths:` lines to match changed files to surfaces. A reviewer reads everything else.
+Use these headings and identifiers. The `paths:` lines map each surface to the files that implement it.
 
 ```markdown
 # Threat model: <system name>
@@ -75,7 +75,7 @@ plugin, firmware), who operates it, and which parts of the repository do not shi
 - **Deployment facts.** State the facts that decide reachability and that the source does not show: exposed to the internet or internal, single-tenant or multi-tenant, behind which proxy or authenticator, which features are on by default. A reviewer must not guess these.
 - **Wanted.** Name the results that matter most for this system, in the owners' order of concern, and point to the surfaces where they can occur. Be specific to the system: "a tenant reads the objects of another tenant through the export API" is useful, "injection" is not. Three to eight entries.
 - **Not wanted.** Name the classes that reviewers keep reporting and the owners keep closing: for example a denial of service that needs an authenticated administrator, a missing hardening header on an internal tool, a weakness that only the operator's own configuration can trigger, a timing difference on a non-secret value, a defect in example code. Give the reason and the source for each. Do not add an entry to make a result quiet.
-- **Validation.** State the proof that the owners expect. Examples: "A finding names the request, the principal that sends it, and the handler path to the operation." "A memory-safety finding shows the input bytes and the size check that they pass." "A denial of service counts only if one unauthenticated request causes it." "Run `make test-security` to check a parser finding." The unit review and the diff review execute nothing: they use these entries as the standard of proof for a finding, and so does their second check. Only the six-phase audit runs a command that an entry names, and only inside its sandbox.
+- **Validation.** State the proof that the owners expect. Examples: "A finding names the request, the principal that sends it, and the handler path to the operation." "A memory-safety finding shows the input bytes and the size check that they pass." "A denial of service counts only if one unauthenticated request causes it." "Run `make test-security` to check a parser finding." Threat modeling records these expectations without executing commands. Only the six-phase audit runs a command that an entry names, and only inside its sandbox.
 - **Surfaces.** One surface is one place where input from a principal enters: a group of routes, a parser, a protocol handler, a message consumer, a public API function, a command, a configuration loader, a build or release pipeline. Give each surface path globs (`**` any depth, `*` within one path segment). A changed file that matches no surface is reported to the reviewer as unmapped.
 - **Invariants.** Write each one as a statement that a reviewer can test against a diff: "Every handler under `/admin` calls `requireRole('admin')` before it reads the body." "The length field of a frame is checked against the remaining buffer before the copy." Name the file and symbol that enforce it. Five strong invariants for a surface are better than twenty weak ones.
 - **Not in the file.** Known open defects, secrets, internal hostnames, and customer names. The file describes intended properties, and it is as public as the repository.
@@ -94,13 +94,12 @@ One agent writes the draft in one bounded pass. Read only. Use about 40 tool cal
 4. **Write principals and assets** from what the surfaces show. Take deployment facts from documentation and configuration. When a fact is not in the repository, write `(assumed)` after it so that the owner can correct it.
 5. **Write invariants** from controls that exist in the code. Do not write an invariant for a control that you did not find. If an expected control is absent, leave the invariant out and tell the user outside the file.
 6. **Write Wanted, Not wanted, and Validation.** Take them from the security policy, the documentation, and the way the project tests its security properties. Where the owners have not stated a priority, derive `Wanted` from the assets and the least-trusted principal and mark each such entry `(assumed)`. Write a `Not wanted` entry only when a document or an owner states it. An empty `Not wanted` section is correct for a first version.
-7. **Check the file.** Every surface has `paths:`, at least one principal, and at least one invariant with an enforcement location. Every path glob matches files that exist: the planner of unit review mode names each `paths:` entry that matches no file (`node "$SKILL_DIR/unit-review/plan-units.cjs" --repo . --out <a new directory outside the repository>`, where `SKILL_DIR` is the directory of this skill; the command runs no agent). Every `Wanted` entry points to a surface.
+7. **Check the file.** Every surface has `paths:`, at least one principal, and at least one invariant with an enforcement location. Check each path glob against existing files without creating any audit artifacts. Every `Wanted` entry points to a surface.
 
 Tell the user which statements are marked `(assumed)`. Ask the owners which reports they have closed as not actionable in the past: those answers become `Not wanted` entries. The file is a draft until an owner has read it.
 
 ## Keep it current
 
-- Diff review returns `threat_model_updates` when a change adds or alters a surface, principal, or invariant, and when it finds a statement that the code contradicts. Apply them in the same merge request or in a follow-up.
-- Diff review reads the file from the base of the merge request. An edit to the file takes effect after it merges. The review comment says when a change edits the file, so that a person reviews that edit.
+- Propose updates when a surface, principal, or invariant changes, or when the code contradicts the model. Leave the existing file unchanged for owner review.
 - When the owners close a finding as not actionable, add a `Not wanted` entry with the reason. When a finding goes against an entry and the owners agree with the finding, correct the entry.
-- After a full audit, add the invariants that the findings showed to be missing, once the fixes merge.
+- After a six-phase audit, propose adding the invariants that the findings showed to be missing, once the fixes merge.

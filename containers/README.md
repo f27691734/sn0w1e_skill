@@ -12,7 +12,7 @@ From the root of this repository, with the harness that you use (pin a version):
 docker build -f containers/Dockerfile -t security-audit --build-arg HARNESS_NPM=opencode-ai .
 ```
 
-`HARNESS_NPM` takes an npm package, for example `opencode-ai`, `@anthropic-ai/claude-code`, or `@openai/codex`. For a harness that is not on npm, extend the image: `FROM security-audit`, then `USER root`, the install command, and `USER node`. `EXTRA_PACKAGES` adds Debian packages, for example `python3` for the Python eval of an OMP driver. The image holds Node 22, git, the skill in `/opt/security-audit`, and no credentials. It sets `SECURITY_AUDIT_CONTAINER=1`, so `advise.cjs` does not warn that it runs on the host.
+`HARNESS_NPM` takes an npm package, for example `opencode-ai`, `@anthropic-ai/claude-code`, or `@openai/codex`. For a harness that is not on npm, extend the image: `FROM security-audit`, then `USER root`, the install command, and `USER node`. `EXTRA_PACKAGES` adds Debian packages, for example `python3` for the Python eval of an OMP driver. The image holds Node 22, git, the skill in `/opt/security-audit`, and no credentials.
 
 ## Run
 
@@ -46,4 +46,4 @@ The container uses the default bridge network: it can reach the internet, not on
 
 ## Target code (six-phase audit)
 
-The unit review and the diff review run no target code. The six-phase audit can reproduce findings only in a sandbox for target code (`Universal execution safety` in `SKILL.md`). This kit does not build that sandbox. Run target code in a separate sandbox, not in the agent container, and do not give the agent container the Docker socket to start one. That sandbox needs `--network none`, the target read-only, a tmpfs scratch directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, and limits for each runtime. Without it, no finding of the six-phase audit reaches `confirmed`.
+Threat modeling runs no target code. The six-phase audit can reproduce findings only in a sandbox for target code (`Universal execution safety` in `SKILL.md`). This kit does not build that sandbox. Run target code in a separate sandbox, not in the agent container, and do not give the agent container the Docker socket to start one. That sandbox needs `--network none`, the target read-only, a tmpfs scratch directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, and limits for each runtime. Without it, no finding of the six-phase audit reaches `confirmed`.
