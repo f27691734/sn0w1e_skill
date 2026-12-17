@@ -1,9 +1,33 @@
 ---
 name: security-audit
+argument-hint: "audit [quick|standard|deep] <directory> | threat <directory>"
 description: "Six-phase audit (六阶段审计) and Threat modeling (威胁建模). Use only for an explicit repository security audit or a request to draft or update a threat model."
 ---
 
 # Security Audit
+
+## Command syntax
+
+Use the following mapping when the user invokes the skill with arguments. Some hosts pass only the text after `/security-audit`. Apply the same mapping in either case.
+
+| Command | Mode | Profile |
+| --- | --- | --- |
+| `/security-audit audit <directory>` | Six-phase audit | `standard` |
+| `/security-audit audit deep <directory>` | Six-phase audit | `deep` |
+| `/security-audit audit standard <directory>` | Six-phase audit | `standard` |
+| `/security-audit audit quick <directory>` | Six-phase audit | `quick` |
+| `/security-audit threat <directory>` | Threat modeling | None |
+
+- Read exactly one target directory. Resolve relative paths from the user's working directory at invocation. A quoted path such as `"./my project"` is one argument. Treat the path as literal data and never evaluate it as shell code.
+- Only `audit` takes a profile. After `audit`, an unquoted `quick`, `standard`, or `deep` is a profile. Use `./deep` for a directory named `deep`. With no profile, use `standard` without asking the user to choose.
+- For missing or extra arguments, an unknown profile, or an invalid directory, show the relevant syntax and ask for a correction before starting. Never substitute the current directory for a missing argument. Use `.` to request it explicitly.
+- Keep the approval and safety requirements below. For a natural-language request, use the operating modes directly.
+
+Arguments supplied by the host (ignore an empty or unsubstituted placeholder):
+
+```text
+$ARGUMENTS
+```
 
 ## Operating modes
 
@@ -141,7 +165,7 @@ If no prior ledger exists, say so in the final coverage statement. Never imply t
 
 ### Run profiles and scope
 
-Profiles are settings within the six-phase audit. Do not list them as separate modes. Pick a profile from the user's request or propose one from the target's size and stakes. Record it in `run-metadata.json` (`profile`, `scope_paths`) and state it in the report. The default is `standard`.
+Profiles are settings within the six-phase audit. Do not list them as separate modes. Use the requested profile. The default is `standard` regardless of repository size. Record it in `run-metadata.json` (`profile`, `scope_paths`) and state it in the report.
 
 - **`quick`** — a bounded pass for small targets, re-runs, or a fast first look. Coarsen ledger units to surface × boundary × attack class (subsystem uses the fixed canonical `profile/quick/all-in-scope-subsystems` identifier), run exactly one hunter wave followed by exactly one final coverage-critic pass, and use one fresh verifier per candidate for both candidate validation and final record verification. Do not launch a follow-up hunter wave: record the critic's accepted discoveries and reassignments as `deferred`.
 - **`standard`** — the workflow as written.

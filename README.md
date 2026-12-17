@@ -2,21 +2,24 @@
 
 This fork of [Cloudflare's security-audit skill](https://github.com/cloudflare/security-audit-skill) offers two modes to coding agents.
 
-| Mode | Example request | Result |
+| Mode | Claude Code command | Result |
 | --- | --- | --- |
-| Six-phase audit (六阶段审计) | Run a six-phase security audit of this repository. | A coverage ledger, verified records, and a report with any unresolved items. |
-| Threat modeling (威胁建模) | Draft a threat model for this repository. | One draft with assumptions marked, or suggested edits if a model already exists. |
+| Six-phase audit (六阶段审计) | `/security-audit audit <directory>` | A coverage ledger, verified records, and a report with any unresolved items. |
+| Threat modeling (威胁建模) | `/security-audit threat <directory>` | One draft with assumptions marked, or suggested edits if a model already exists. |
 
 ## For humans
 
-Ask your coding agent, and give it the path of the repository you want to check. Start the agent outside that repository: an agent that starts inside it loads the repository's own agent instructions and settings.
+Start your agent outside the target repository to avoid loading its instructions and settings. After [installation](#install), enter one command in the agent chat. Replace `./repo` with the repository directory.
 
-For example, ask in Chinese using either of these prompts.
+```text
+/security-audit audit ./repo
+/security-audit audit deep ./repo
+/security-audit threat ./repo
+```
 
-```
-对这个仓库做六阶段审计。
-为这个仓库做威胁建模。
-```
+`audit` defaults to `standard`. To choose a profile, put `quick`, `standard`, or `deep` before the directory. `threat` takes only the directory. Use `.` for the current directory, `./deep` for a directory named `deep`, and double quotes for paths with spaces, as in `/security-audit audit deep "./my project"`.
+
+In Codex, use `$security-audit` in place of `/security-audit` with the same arguments. See [Command syntax](skills/security-audit/SKILL.md#command-syntax) for the full list.
 
 **Run it in a container.** The skill reads code that you may not trust, with an agent that can run commands as you. It works in a normal harness session on your machine, but we expect you to run the agent in a disposable container or VM, for example Docker or Podman (Docker in WSL2 on Windows). This is trivial to port to [Cloudflare Containers](https://developers.cloudflare.com/containers/). Mount the repository read-only, give the agent one writable output directory, allow network access only to your model provider (the kit does not do this by default; see `Network` in [Running in a container](containers/README.md#network)), and do not mount your home directory. See [Running in a container](containers/README.md).
 
