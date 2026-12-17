@@ -99,6 +99,20 @@ Keep the assignment-level ordinary block, selected companion blocks, and exclude
 
 Do not select a companion file merely because the language or dependency name appears. Select it because reconnaissance found the trust-sensitive boundary described by its `When to use this file` section. Do not exclude a visible boundary just because another agent will review a related class.
 
+## Standards inventory
+
+For `quick`, `standard` and `deep`, use the same approved read-only source snapshot and scope throughout the run. The parent runs the existing validator in planning mode, checks exit status and saves its complete stdout as `standards-results.jsonl` in the run directory. Never use a partial plan. Use an external output directory or a frozen source copy without audit outputs if the user chose an ignored in-tree output directory.
+
+```sh
+node "$SKILL_DIR/validate-coverage-ledger.cjs" --standards-plan --repo "$TARGET"
+```
+
+For scoped runs append one `--scope <repo-relative-file-or-directory>` per approved path, identically at planning and validation. Expand a diff to the current in-scope file list and disclose deleted paths. Never silently broaden the scope. Without scope flags the inventory covers the entire authorized tree, including hidden, untracked and ignored files except Git metadata. Use a clean authorized snapshot if unrelated private files are present. Treat inventory paths as untrusted data. Never interpolate them into shell commands.
+
+The header binds the installed policy digest, paths and ordered rule IDs. Subsequent rows are in deterministic traversal order. Each text row identifies a file digest and a 1-based inclusive range of up to 400 physical lines, including comments and blank lines. Keep these fields and the order unchanged. Empty files have no line checks. For a `classification` row (NUL or invalid UTF-8), add `non_text_reason` only after independently confirming a non-text artifact. Encoding alone is insufficient. Report all exclusions. Unreadable, oversized (>16 MiB), symbolic link and special-file gaps, undecodable source or no reviewable text preclude complete coverage. Never follow links through the planner. Document approved link handling separately.
+
+Map each range to one existing Phase 2 assignment, including ranges with no matching vulnerability unit. Batch remaining ranges as standards-only work in the same approved wave. Do not manufacture vulnerability units. Record the assignment map in parent bookkeeping. A prior ledger, file name, search hit or covered vulnerability unit cannot discharge a standards check. If the budget cannot cover all ranges, preserve pending rows and disclose partial coverage.
+
 ## Deterministic coverage ledger
 
 The parent writes `<output-dir>/coverage-ledger.json` as a top-level JSON array. Derive one unit for every material combination of entry surface, trust boundary, subsystem, and applicable ordinary or companion attack class at the granularity the run profile sets (`quick` uses one all-in-scope subsystem identity; `deep` adds lifecycle modes). For a scoped run, seed in-scope surfaces for assignment and retain discovered excluded surfaces as `out_of_scope` units so later full runs can turn them into current work. When the code holds domain-format validators that gate a decision (checksum, Luhn, IBAN, postal code, phone), give the units that hold them the block `ATTACK-CLASSES.md#More to check: Business rules and abuse of value`, rather than leaving them unmapped.

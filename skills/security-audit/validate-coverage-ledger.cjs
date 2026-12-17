@@ -95,6 +95,9 @@ const UNSAFE_DIAGNOSTIC_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_I
 const MAX_DIAGNOSTIC_STRING_LENGTH = 256;
 const USAGE = [
   "Usage: node validate-coverage-ledger.cjs <path-to-coverage-ledger.json>",
+  "  Plan: --standards-plan --repo <checkout> [--scope <relative-path> ...] (no ledger argument)",
+  "  Final audit: add --standards <standards-results.jsonl> --repo <checkout> --parent <id> [--scope <relative-path> ...]",
+  "  With --repo, --findings and --parent the default companion is standards-results.jsonl beside the ledger.",
   "  Options: [--repo <checkout>] [--findings <findings.json>] [--parent <agent-id>] [--skill <dir>] [--unsafe-open]",
   "  --repo: every starting and reviewed path exists. --findings: the candidate fingerprints and the records match.",
   "  --parent: no live unit or check is owned by the parent agent. Block names are always checked against the skill files.",
@@ -947,15 +950,31 @@ function crossChecks(ledger, opts) {
 }
 
 function run(argv) {
-  const opts = { skill: __dirname, repo: null, findings: null, parent: null, unsafeOpen: false };
+  const opts = { skill: __dirname, repo: null, findings: null, parent: null, unsafeOpen: false, scope: [] };
   const positional = [];
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--unsafe-open") { opts.unsafeOpen = true; continue; }
-    const key = { "--repo": "repo", "--skill": "skill", "--findings": "findings", "--parent": "parent" }[argv[i]];
+    if (argv[i] === "--standards-plan") { opts.plan = true; continue; }
+    if (argv[i] === "--scope" && i + 1 < argv.length) { opts.scope.push(argv[++i]); continue; }
+    const key = { "--repo": "repo", "--skill": "skill", "--findings": "findings", "--parent": "parent", "--standards": "standards" }[argv[i]];
     if (key && i + 1 < argv.length) { opts[key] = argv[i + 1]; i += 1; continue; }
     positional.push(argv[i]);
   }
-  if (positional.length !== 1 || positional[0] === "" || positional[0].startsWith("-")) {
+  if (opts.plan) {
+    if (!opts.repo || positional.length || opts.standards !== undefined || opts.findings || opts.parent) {
+      console.error(USAGE);
+      return 1;
+    }
+    return require("./standards-coverage.cjs").runStandards(opts, module.exports);
+  }
+  // Full final checks include the standards companion even if an older
+  // invocation omits the flag. Standalone and intermediate checks still work.
+  if (opts.repo && opts.findings && opts.parent && opts.standards === undefined && positional.length === 1) {
+    opts.standards = path.join(path.dirname(positional[0]), "standards-results.jsonl");
+  }
+  if ((opts.scope.length && !opts.standards) ||
+      (opts.standards !== undefined && (!opts.standards || !opts.repo || !isSafeAgentId(opts.parent))) ||
+      positional.length !== 1 || positional[0] === "" || positional[0].startsWith("-")) {
     console.error(USAGE);
     return 1;
   }
@@ -999,6 +1018,7 @@ function run(argv) {
     console.error(`FAIL: ${errors.length} validation error(s)${cap}`);
     return 1;
   }
+  if (opts.standards && require("./standards-coverage.cjs").runStandards(opts, module.exports)) return 1;
   console.log(`PASS: ${ledger.length} coverage units valid`);
   return 0;
 }
