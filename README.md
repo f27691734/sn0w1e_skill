@@ -86,6 +86,12 @@ The verdicts are distinct: `confirmed` has a complete source trace and bounded o
 
 Multiple runs against the same repo are additive. The skill uses prior ledgers and findings to target gaps, revalidate changed source, and carry forward current-source evidence without treating stale or unresolved work as covered.
 
+### Enterprise standards in audit
+
+All three audit profiles check [SC-ORG-01 through SC-ORG-10](skills/security-audit/SECURITY-STANDARDS.md) as part of the six phases. The commands and threat modeling workflow are unchanged. The same reviewers check assigned line ranges. The parent keeps redacted results in `standards-results.jsonl` and includes **企业安全规范检查** in `REPORT.md`, separate from vulnerability verdicts.
+
+The [inventory](skills/security-audit/RECONNAISSANCE.md#standards-inventory) covers authorized files including comments, tests, configuration and scripts. Use a clean read-only target and an external output directory. The [final check](skills/security-audit/VALIDATION-AND-REPORTING.md#phase-4-write-and-validate-findingsjson) compares the inventory with the current snapshot, checks all ten decisions per range and reports gaps. A complete review can still contain deviations or unresolved questions.
+
 ### Files
 
 | File | Purpose |

@@ -18,7 +18,7 @@ Every hunter prompt contains these parts in this order. Parts 1-5 are the same f
 4. `architecture.md` verbatim.
 5. The structured-result contract: the Structured hunter result block below and the `confirmed` and `needs_validation` branches of `report-schema.json` copied verbatim.
 6. The unique scratch/artifact paths, safe agent ID, and, with the sandbox, the predeclared promotion allowlist and byte limits.
-7. Assigned coverage IDs, subsystem, boundary, repository-relative starting paths, and each unit's assignment block map from `coverage-ledger.json`.
+7. Assigned coverage IDs, subsystem, boundary, repository-relative starting paths, and each unit's assignment block map from `coverage-ledger.json`. For standards assignments include the installed [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md) in full and the standards result contract below as trusted instructions. Put only the assigned inventory rows below the data marker with other target data.
 8. The exact selected blocks, copied verbatim: each selected ordinary attack-class block from `ATTACK-CLASSES.md`, and from each selected companion its `Core discipline`, each chosen attack-class subsection, `Universal moves`, and `Validation rules`. Ordinary blocks are self-contained and carry no companion-style `Core discipline`, `Universal moves`, or `Validation rules` sections. Do not send block or companion names alone.
 9. Explicit excluded ordinary and companion blocks with a reason for each exclusion.
 10. Carried same-source prior confirmed exclusions, each limited to fingerprint, title, and root cause, plus peer-owned current coverage IDs with their paths and attack class, which this hunter must not duplicate.
@@ -137,6 +137,26 @@ The sandbox starts with an empty environment, gives target code no external netw
 
 Give the promotion procedure and the sandbox rules only to an agent that has the sandbox. Give peer-owned units as their paths and attack class, not their full records. Copy the schema branches verbatim: a measured run with the schema as a path cost more, because each agent read the file, and the prompt size is a small part of the cost of an agent; its tool calls are the large part.
 
+## Standards result contract
+
+Use the same source read for both tasks. For each assigned range, read every line, including comments and configuration. Read surrounding definitions as needed to establish context. Evaluate all ten rules individually even without a vulnerability candidate. Do not use an assumption, missing keyword, deployment constraint or lack of harm to close a check. Return only data categories, safe locations and redacted reasoning. Never request or reproduce original values.
+
+Return a `standards` array in the existing response. Each element repeats its planned `path`, `sha256`, `start` and `end`, plus `agent_id` and a `checks` object keyed by all ten IDs. No assignment means `standards: []`. A standards-only assignment leaves `units`, `candidates`, `hardening` and `uncovered` empty. The following fragment illustrates one check, not a complete row.
+
+```json
+{
+  "SC-ORG-04": {
+    "status": "fail",
+    "basis": "生效配置明确指定 IPv4 全零监听地址",
+    "deviations": [{"line": 12, "fact": "监听配置为全零绑定", "fix": "改为明确的业务监听地址"}],
+    "missing": []
+  }
+}
+```
+
+- Every check needs a concrete `basis`, a `deviations` array and a `missing` array of specific missing facts. Include redacted cross-file references in the basis. Anchor each deviation once to its responsible line within the assigned range. Do not discard separate occurrences or separate applicable rules.
+- An unfinished check is `pending`. Otherwise any proven deviation means `fail`, even alongside unresolved facts. With only missing facts use `uncertain`. With neither, use `pass` for established compliance or `not_applicable` with a reason. Neither a generic “OK” nor a bare status is sufficient.
+
 ## Structured hunter result
 
 Return exactly one JSON object, with no surrounding prose:
@@ -162,6 +182,7 @@ Return exactly one JSON object, with no surrounding prose:
       "unresolved": []
     }
   ],
+  "standards": [],
   "candidates": [],
   "hardening": ["concrete non-finding note"],
   "uncovered": [
@@ -186,6 +207,8 @@ Every assigned coverage ID appears exactly once in `units`. A `covered` unit nee
 
 ## Parent consolidation and ledger update
 
+Match each returned standards row to its assigned owner, file hash and range. Reject extra, mismatched or duplicate responses and retain missing work as pending. Merge only checked, redacted data into the corresponding JSONL rows. Never infer standards completion from `units`, `hardening` or `candidates`. Keep deviations outside those fields.
+
 The parent validates each unit result, maps it to exactly one assigned `coverage_id`, and updates only that ledger unit. Reject duplicate or absent IDs, unsafe unit or check agent IDs, source checks with artifacts, and local artifacts that trusted parent-side code did not promote into the check owner's artifacts subtree. Copy the unit's `reviewed_paths`, its `checks` into the unit's `local_checks`, linked artifact paths, candidate fingerprints, and unresolved facts into the ledger. Retain each hunter's `hardening` list in a parent bookkeeping field on the relevant units (outside the semantic fields) so Phase 6 can report it. Before validation, add each optional key that the result leaves out with its empty value (`null` for `artifact` of a `source` check, `[]` for a list): a missing optional key is not a malformed result. A wrong type, a missing required key, or an unsafe value is. A failed, malformed, or unsupported conclusion leaves that unit `planned` for reassignment. Untouched budget/profile units become unassigned `deferred` units with empty evidence and a reason; do not hide partial evidence in `deferred`. Run `validate-coverage-ledger.cjs` after the update; an invalid ledger cannot drive another assignment. This per-unit contract allows one hunter to close one unit while returning a candidate or blocker for another.
 
 Consolidate candidate entries by fingerprint and then by root cause. One root cause that exposes several entry paths or effects is one candidate with the strongest complete trace. Related but independent missing controls use separate fingerprints. Record duplicate fingerprints in the relevant ledger unit and do not send duplicate candidates to validation.
@@ -196,6 +219,7 @@ Immediately after each hunter wave, spend the reserved invocation on one fresh `
 
 ```json
 {
+  "standards_gaps": [],
   "missing_units": [
     {
       "surface": "...",
@@ -214,6 +238,8 @@ Immediately after each hunter wave, spend the reserved invocation on one fresh `
   "stop": false
 }
 ```
+
+Give the same critic the standards assignment map, all ten rules and redacted results, batched within the context limit. In `standards_gaps` return path, range, rule ID and reason for missing lines, unsubstantiated exclusions or unsupported decisions. The parent reopens those checks and schedules corrections only within the allowed waves and budget. If unresolved, keep them pending and mark the run incomplete, including after the sole quick wave. Never use these gaps to invent vulnerability candidates.
 
 The critic checks for unmapped entry points, unchecked parallel paths, missing lifecycle modes, Agent 1d item 4 deployment controls without a unit, selected companion classes without a unit, unjustified exclusions, units closed without paths/checks, and prior `needs_validation` or changed-source gaps that no unit addresses. It proposes coverage, not findings. `stop` is the critic's own assessment: `true` only when it accepts no `missing_units` and no `reassign_ids`; the parent's loop condition below, not `stop` alone, decides whether another wave runs. For each fingerprint in `resolved_prior_leads`, the parent marks the linked unit or prior-lead entry resolved and records the critic's source-backed reason.
 
