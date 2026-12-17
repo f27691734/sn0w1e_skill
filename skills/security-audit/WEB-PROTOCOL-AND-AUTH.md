@@ -15,7 +15,7 @@ Pick classes from Phase 1. Split a large target into request framing and cache p
 - For every credential, find the signature or secret verification and every binding required for its role: issuer, audience, origin, RP, client, session, principal, resource, assurance, expiry, and one-time state.
 - Host, Forwarded, X-Forwarded-*, Origin, Referer, redirect targets, callback state, and request-derived URLs are trust decisions. Trace each to the affected identity or response.
 - A missing header, cookie attribute, MFA prompt, or rate limit is not a finding alone. Require an accepted invalid request, cross-principal impact, assurance downgrade, or credential disclosure.
-- Classify `confirmed` only from complete source evidence and bounded local request/token tests. Use `needs_validation` when proxy, IdP, browser, certificate, secret, or deployed configuration is required but not visible.
+- Apply the source-only verdict rules in VALIDATION-AND-REPORTING.md. A decisive fact outside the repository requires `needs_validation`.
 ```
 
 ## HTTP framing and cache attack classes (subagent_type: `general`)
@@ -67,7 +67,7 @@ A browser sends ambient credentials to a state-changing endpoint that accepts a 
 Session identifiers are not rotated on login, account switch, MFA completion, impersonation, or other privilege changes, or remain valid after logout, password change, revocation, and account disable. Check server sessions, refresh tokens, signed cookies, websocket state, cache copies, and fallback endpoints.
 
 **Cookie scope and transport**
-A sensitive cookie has an over-broad `Domain` or `Path`, can cross an insecure transport, or conflicts with a sibling cookie that another component selects differently. Bare missing flags remain hardening notes unless a realistic less-trusted origin, network position, or browser path can gain or replace the credential.
+A sensitive cookie has an over-broad `Domain` or `Path`, can cross an insecure transport, or conflicts with a sibling cookie that another component selects differently. Exclude missing flags unless a realistic less-trusted origin, network position, or browser path can gain or replace the credential.
 
 **Challenge-token verification**
 A CAPTCHA or bot-challenge token is checked only in the browser, or the server accepts it without a call to the verification API with its secret. The server must check the result, the expected action and hostname, single use, and expiry, and must reject the request when the verification fails or does not answer.
@@ -103,9 +103,6 @@ Adding an IdP, passkey, email, phone, device, or external account to an existing
 
 **Password reset and broader recovery**
 Recovery tokens, support/admin recovery, backup codes, device migration, and email or phone change often become the weakest authentication path. Verify token randomness, user/action binding, expiry, one-time state, rate/accounting controls, delivery URL trust, and invalidation of prior tokens and sessions. Different responses that only reveal public account existence are not automatically security findings.
-
-**Device enrollment and attestation binding**
-Device enrollment, attestation, and trusted-device checks: the server must verify the attestation issuer, a server-issued nonce, and possession of the device key, bind the device record to the enrolling session and account, and revoke it on account change. A client-declared device identifier or a copyable cookie is not proof. A fact that client software reports (device state, OS or app version, location, client type) is client input unless an attested key signs it. The policy must say so, and a server-side check must back it.
 
 ## API-key and mTLS attack classes (subagent_type: `general`)
 Signals: apikey, api_key, api_token, permission, scope, grant, mtls, certificate, x509, tls, spiffe, client_cert
@@ -164,10 +161,6 @@ Custom certificate verification callbacks, trust-store loading, and hostname mat
 Signals: tls, ssl, cipher, min_version, starttls
 TLS context construction and protocol-upgrade code on each client and server: one central profile must set the minimum version and cipher list, fail closed when an upgrade is refused or stripped, never retry in plaintext, and accept early data only for operations marked replay-safe.
 
-**Device identity lifecycle**
-Signals: device, factory_reset, claim, serial_number, provision
-Device enrollment, claim, factory-reset, and ownership-transfer handlers: bootstrap credentials must be unique per device, single-use, and not derived from a serial number or address; reset must erase keys and bindings; the registry must revoke the previous owner's credentials in the same transaction.
-
 **Method override and verb-routing confusion**
 Signals: method_override, http_method, verb, allowed_methods
 Method-override headers, query or body fields, and HEAD, OPTIONS, or unknown-method fallback: find where the effective method is fixed. Authorization, CSRF, cache, and gateway rules must use the same final method as the handler; overrides must be disabled or applied before every policy check.
@@ -224,14 +217,13 @@ Server actions, rendering loaders, image and link proxies, and backend-for-front
 
 - Walk issue → store → transmit → consume → refresh → revoke for every credential and challenge. Compare normal, error, retry, migration, legacy, and account-switch paths.
 - Enumerate every door to the same identity and every route to the same sensitive operation. The effective policy is the weakest parallel path, not the most polished UI.
-- Diff parser, proxy, router, cache, and application normalization side by side. For local validation, feed identical bounded request fixtures into each component rather than sending traffic to a live deployment.
+- Compare the in-repository normalization rules without executing any component.
 - For recovery and linking, draw the account before/after graph. Each edge must name the current principal, proof of the new identity, required assurance, callback/session binding, and revocation effect.
 
 ## Validation rules (apply before reporting ANY finding here)
 
 1. Apply a source-visibility gate. Proxy chains, edge cache keys, IdP policy, certificate trust, browser cookie behavior, secrets, and deployed auth modes may be outside the repository. Record a precise `needs_validation` candidate instead of asserting missing infrastructure behavior.
-2. For framing and cache findings, name both components and the divergent parse/key. Confirm cross-request, cross-user, or private-response impact with bounded local fixtures.
+2. For framing and cache findings, name both components and the divergent parse/key. Leave unobservable effects unresolved.
 3. For token, MFA, passkey, account-link, recovery, API-key, and mTLS findings, cite the verification line and missing principal/session/resource/origin/audience/action/assurance binding. Prove the server accepts the invalid transition or credential.
 4. For CSRF, name the ambient credential, state-changing route, accepted cross-site request shape, browser cookie policy, and missing effective check. Read-only actions and routes requiring a non-ambient bearer token do not qualify.
 5. Verify framework and library defaults. If version or configuration is unknown, use `needs_validation`; do not turn an unverified critical claim into a lower-severity confirmed finding.
-6. Return `confirmed` only with a complete source trace and observable unauthorized identity, state, or disclosure. For `needs_validation`, name the missing fact and safe local or owner-observed check that resolves it.

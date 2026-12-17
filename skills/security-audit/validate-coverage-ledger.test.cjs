@@ -383,8 +383,8 @@ test("requires lexicographic order", () => {
 
 test("validates assignment block maps", () => {
   const overlap = unit({
-    selected_companion_blocks: ["AI-AND-LLM.md#Tool-argument injection into a downstream sink"],
-    excluded_blocks: [{ block: "AI-AND-LLM.md#Tool-argument injection into a downstream sink", reason: "Claimed irrelevant." }],
+    selected_companion_blocks: ["WEB-PROTOCOL-AND-AUTH.md#Response-header injection"],
+    excluded_blocks: [{ block: "WEB-PROTOCOL-AND-AUTH.md#Response-header injection", reason: "Claimed irrelevant." }],
   });
   assert(errorsFor([overlap]).some((error) => error.includes("also selected")));
 
@@ -399,7 +399,7 @@ test("validates assignment block maps", () => {
     excluded_blocks: [{ block: "ATTACK-CLASSES.md#Access control", reason: "No ordinary block applies." }],
   })]), []);
 
-  const noReason = unit({ excluded_blocks: [{ block: "AI-AND-LLM.md#Tool-argument injection into a downstream sink", reason: "" }] });
+  const noReason = unit({ excluded_blocks: [{ block: "WEB-PROTOCOL-AND-AUTH.md#Response-header injection", reason: "" }] });
   assert(errorsFor([noReason]).some((error) => error.includes("reason")));
 });
 
@@ -445,14 +445,14 @@ test("allows unassigned exclusions and nonordinary classes without an ordinary a
     assert.deepEqual(errorsFor([value]), [], status);
   }
 
-  for (const attackClass of ["AI-AND-LLM.md#Tool-argument injection into a downstream sink", "src/policy.ts#Custom invariant"]) {
+  for (const attackClass of ["WEB-PROTOCOL-AND-AUTH.md#Response-header injection", "src/policy.ts#Custom invariant"]) {
     const value = assignmentUnit("covered");
     value.canonical_refs = { ...value.canonical_refs, attack_class: attackClass };
     value.coverage_id = canonicalCoverageId(value.canonical_refs);
     value.attack_class = attackClass.split("#")[1];
     value.ordinary_attack_class_block = null;
-    value.selected_companion_blocks = attackClass.startsWith("AI-AND-LLM.md#")
-      ? [attackClass, "AI-AND-LLM.md#Core discipline", "AI-AND-LLM.md#Universal moves", "AI-AND-LLM.md#Validation rules"]
+    value.selected_companion_blocks = attackClass.startsWith("WEB-PROTOCOL-AND-AUTH.md#")
+      ? [attackClass, "WEB-PROTOCOL-AND-AUTH.md#Core discipline", "WEB-PROTOCOL-AND-AUTH.md#Universal moves", "WEB-PROTOCOL-AND-AUTH.md#Validation rules"]
       : [];
     assert.deepEqual(errorsFor([value]), [], attackClass);
   }
@@ -1394,7 +1394,7 @@ test("cross checks: block names, paths in the checkout, parent ownership, and fi
   fs.writeFileSync(findings, JSON.stringify([{ fingerprint: "a/one" }, { fingerprint: "a/old" }]));
   const unit = {
     ordinary_attack_class_block: null, selected_companion_blocks: ["WEB-PROTOCOL-AND-AUTH.md#Step-up binding and bypass", "WEB-PROTOCOL-AND-AUTH.md#No such block"],
-    excluded_blocks: [], starting_paths: ["src/a.ts", "src/missing.ts"], reviewed_paths: [], agent_id: "parent", local_checks: [{ agent_id: "h1" }],
+    excluded_blocks: [], starting_paths: ["src/a.ts", "src/missing.ts"], reviewed_paths: [], agent_id: "parent", local_checks: [{ agent_id: "h1", method: "source", artifact: null }],
     result_fingerprints: ["a/one", "a/two"], attempts: [{ result_fingerprints: ["a/old"] }],
   };
   const errors = crossChecks([unit], { skill: __dirname, repo, findings, parent: "parent" });
@@ -1403,4 +1403,17 @@ test("cross checks: block names, paths in the checkout, parent ownership, and fi
   assert.ok(errors.some((e) => /missing\.ts/.test(e)));
   assert.ok(errors.some((e) => /parent owns this unit/.test(e)));
   assert.ok(errors.some((e) => /a\/two/.test(e)));
+});
+
+test("repository audits require source checks for current and archived work", () => {
+  const { crossChecks } = require("./validate-coverage-ledger.cjs");
+  const check = { method: "source", artifact: null };
+  const live = { local_checks: [check], attempts: [{ local_checks: [{ ...check }] }] };
+  const validate = () => crossChecks([live], { repo: __dirname });
+  assert.deepEqual(validate(), []);
+  for (const row of [live, live.attempts[0]]) {
+    row.local_checks = [{ method: "local", artifact: "result.txt" }];
+    assert.match(validate().join(" "), /source evidence only/);
+    row.local_checks = [check];
+  }
 });

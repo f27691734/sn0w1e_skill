@@ -71,18 +71,18 @@ Follow [THREAT-MODEL.md](skills/security-audit/THREAT-MODEL.md#write-the-first-v
 
 An explicit security audit uses all six phases. The `quick`, `standard` (default), and `deep` profiles adjust coverage within this mode. The audit reads an existing threat model as input. The default output directory is `~/security-audit-skill/<repo-name>/run-<N>`.
 
-This mode requires independent agents. Before launching them, explain the expected count, model, and time, then wait for approval. See [DELEGATION.md](skills/security-audit/DELEGATION.md). Running target code requires the [sandbox controls](skills/security-audit/SKILL.md#universal-execution-safety). Without them, do not execute target code or mark findings as confirmed.
+The audit uses independent reviewers with [approval and isolation](skills/security-audit/DELEGATION.md). It reads the selected repository without running target code, consulting other repositories or looking up advisories.
 
 1. **Reconnaissance** -- map architecture, trust boundaries, input surfaces, prior evidence, and deterministic coverage in `architecture.md` and `coverage-ledger.json`.
 2. **Coverage-led hunting** -- assign isolated hunters from ledger units, record their checks, and use coverage critics to find gaps.
 3. **Candidate validation** -- give every unique candidate to a fresh verifier that tries to disprove it.
-4. **Structured output** -- write `confirmed`, `needs_validation`, and `rejected` records to `findings.json` and validate them against `report-schema.json`.
+4. **Structured output** -- write `static_confirmed`, `needs_validation`, and `rejected` records to `findings.json` and validate them against `report-schema.json`.
 5. **Independent record verification** -- fresh agents verify final source claims. Material replacements receive another independent verifier.
 6. **Target-neutral reporting** -- derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the verified records and coverage ledger.
 
 The parent runs `validate-coverage-ledger.cjs` after creating the ledger and after each later ledger update. It runs `validate-findings.cjs` in Phase 4 and again after every Phase 5 replacement.
 
-The verdicts are distinct: `confirmed` has a complete source trace and bounded observed result, `needs_validation` has an exact unresolved fact and no severity, and `rejected` records a disproved candidate.
+Only independently reviewed, source-established findings receive severity (静态确认, `static_confirmed`). Runtime-dependent conclusions stay unrated with concrete blockers (待验证, `needs_validation`). Disproved candidates are `rejected`. The new schema rejects legacy `confirmed` records and execution, remediation and validation-plan fields. Reassess old evidence before reuse. Standards deviations retain their rule, location and redacted facts without a fix field.
 
 Multiple runs against the same repo are additive. The skill uses prior ledgers and findings to target gaps, revalidate changed source, and carry forward current-source evidence without treating stale or unresolved work as covered.
 
@@ -101,15 +101,10 @@ The [inventory](skills/security-audit/RECONNAISSANCE.md#standards-inventory) cov
 | `HUNTING.md` | Six-phase audit: Phase 2 orchestration, hunting methodology, and validation rules |
 | `ATTACK-CLASSES.md` | Core, absent-control, wildcard, and obvious-things attack prompts |
 | `MEMORY-SAFETY-AND-BINARY.md` | Memory-safety, binary, and kernel hunting classes for native targets |
-| `AI-AND-LLM.md` | Prompt-injection, agent/tool, and output-handling hunting classes for LLM-backed targets |
 | `WEB-PROTOCOL-AND-AUTH.md` | HTTP request-framing, cache, and authentication-protocol hunting classes for HTTP-protocol and auth targets |
-| `CLIENT-SIDE.md` | DOM-injection, messaging-trust, UI-redress, and prototype-pollution hunting classes for client-side/browser targets |
-| `SUPPLY-CHAIN-AND-RELEASE.md` | Dependency, CI, release, signing, update, plugin, and extension hunting classes |
 | `CLOUD-AND-DEPLOYMENT.md` | IAM, infrastructure-as-code, container, serverless, ingress, and runtime-configuration hunting classes |
 | `PROTOCOLS-RPC-AND-MESSAGING.md` | RPC, serialization, queue, broker, webhook, and streaming-protocol hunting classes |
 | `RESOURCE-EXHAUSTION-AND-AVAILABILITY.md` | Shared resource, quota, queue, worker, and operator-spend hunting classes |
-| `DATA-ISOLATION-AND-LIFECYCLE.md` | Tenant isolation, cache, search, export, backup, migration, deletion, and restore hunting classes |
-| `DESKTOP-MOBILE-AND-LOCAL-IPC.md` | Native app, deep-link, webview, exported-component, helper, daemon, and local-IPC hunting classes |
 | `VALIDATION-AND-REPORTING.md` | Phases 3–6 candidate validation, structured output, record verification, and reporting |
 | `report-schema.json` | JSON schema for all three `findings.json` verdicts |
 | `validate-findings.cjs` | Zero-dependency validator for `findings.json` in Phases 4 and 5 |

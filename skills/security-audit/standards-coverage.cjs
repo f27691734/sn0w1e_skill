@@ -191,8 +191,8 @@ function validate(opts, api) {
           at + ": expected status, basis, deviations and missing facts");
         const seen = new Set();
         for (const d of c.deviations) {
-          check(exact(d, ["line", "fact", "fix"]) && Number.isInteger(d.line) &&
-            d.line >= expected.start && d.line <= expected.end && prose(d.fact) && prose(d.fix),
+          check(exact(d, ["line", "fact"]) && Number.isInteger(d.line) &&
+            d.line >= expected.start && d.line <= expected.end && prose(d.fact),
             at + ": invalid deviation or line outside block");
           const key = JSON.stringify([d.line, d.fact]);
           check(!seen.has(key), at + ": duplicate deviation");

@@ -46,4 +46,4 @@ The container uses the default bridge network: it can reach the internet, not on
 
 ## Target code (six-phase audit)
 
-Threat modeling runs no target code. The six-phase audit can reproduce findings only in a sandbox for target code (`Universal execution safety` in `SKILL.md`). This kit does not build that sandbox. Run target code in a separate sandbox, not in the agent container, and do not give the agent container the Docker socket to start one. That sandbox needs `--network none`, the target read-only, a tmpfs scratch directory, `--cap-drop ALL`, `--security-opt no-new-privileges`, and limits for each runtime. Without it, no finding of the six-phase audit reaches `confirmed`.
+Both modes read source only. Container isolation protects the reviewer environment. Never execute the target.

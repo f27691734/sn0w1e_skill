@@ -22,11 +22,10 @@ const LIFECYCLE = Object.freeze([
     "Session fixation and invalidation", "OAuth/OIDC request and callback binding", "SAML signed-object and assertion binding",
     "MFA enrollment and assurance downgrade", "Step-up binding and bypass", "WebAuthn and passkey verification",
     "Account linking and identity collision", "Account lifecycle and identifier reassignment", "Replayable credential rotation and verifier caches",
-    "Device enrollment and attestation binding", "Device identity lifecycle", "Certificate lifecycle fallback",
+    "Certificate lifecycle fallback",
     "Invite, referral, and transfer acceptance", "Attempt counters and lockout abuse",
     "## Universal moves (apply across the above)",
   ]],
-  ["DATA-ISOLATION-AND-LIFECYCLE.md", ["## Deletion, revocation, and lifecycle attack classes (subagent_type: `general`)"]],
   ["ATTACK-CLASSES.md", ["State machine violations", "Race conditions with business impact", "Time-based logic", "Timing and ordering",
     "Scope and capability growth", "Rollback and recovery"]],
 ]);
@@ -35,8 +34,7 @@ const LIFECYCLE = Object.freeze([
 // (companionParts reads them); in case of the same score, the file that comes first here wins.
 const COMPANION_FILES = Object.freeze([
   "WEB-PROTOCOL-AND-AUTH.md", "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md", "MEMORY-SAFETY-AND-BINARY.md", "PROTOCOLS-RPC-AND-MESSAGING.md",
-  "CLOUD-AND-DEPLOYMENT.md", "CLIENT-SIDE.md", "AI-AND-LLM.md", "SUPPLY-CHAIN-AND-RELEASE.md", "DATA-ISOLATION-AND-LIFECYCLE.md",
-  "DESKTOP-MOBILE-AND-LOCAL-IPC.md",
+  "CLOUD-AND-DEPLOYMENT.md",
 ]);
 // A unit gets at most `files` companion files, each with a score of at least `threshold`, and from each file at most
 // `sections` attack-class sections. One word counts at most `perWord` times; each path that matches counts `pathWeight`,
@@ -211,7 +209,7 @@ function codeWords(files) {
   return counts;
 }
 
-// What a reviewer does with the `confirmed` and `needs_validation` of a class file, for each kind of packet.
+// What a reviewer does with the `static_confirmed` and `needs_validation` of a class file, for each kind of packet.
 const OPEN_FACT = {
   unit: "a candidate that one fact outside your reading decides is an `open` item",
   change: "a step that you cannot read lowers the confidence, as your instructions say",
@@ -224,7 +222,7 @@ function renderCompanions(picks, checks, target) {
     ...(checks.length ? [`The \`More to check\` blocks of ${MORE_FILE} are chosen by their words.`] : []),
   ].join(" ");
   const out = ["## Companion attack classes", "",
-    `${chosen} Apply these sections too, to the code that they fit. They say what to look for; the rules and the output format above still decide what you report. Where a section says \`confirmed\` or \`needs_validation\`, use the output format above: ${OPEN_FACT[target]}.`, ""];
+    `${chosen} Apply these sections too, to the code that they fit. They say what to look for; the rules and the output format above still decide what you report. Where a section says \`static_confirmed\` or \`needs_validation\`, use the output format above: ${OPEN_FACT[target]}.`, ""];
   for (const p of picks) {
     out.push(`### From ${p.file}`, "");
     for (const block of [p.core, ...p.sections.map((s) => s.text)]) out.push(block.replace(/^## (.*?)(?: \([^)]*\))?$/m, "#### $1"), "");

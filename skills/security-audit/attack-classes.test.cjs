@@ -49,15 +49,15 @@ test("each companion file has its signal lines, and each attack-class section a 
   const copy = (edit) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signals-"));
     for (const file of COMPANION_FILES) fs.writeFileSync(path.join(dir, file), fs.readFileSync(path.join(__dirname, file), "utf8"));
-    const file = path.join(dir, "CLIENT-SIDE.md");
+    const file = path.join(dir, "WEB-PROTOCOL-AND-AUTH.md");
     fs.writeFileSync(file, edit(fs.readFileSync(file, "utf8")));
     return dir;
   };
-  assert.ok(companionParts(copy((t) => t)).get("CLIENT-SIDE.md"), "an unchanged copy reads");
-  const section = /^(## DOM and object-state attack classes[^\n]*\n)Signals: [^\n]*\n/m;
-  assert.throws(() => companionParts(copy((t) => t.replace(section, "$1"))), /CLIENT-SIDE\.md: the section DOM and object-state attack classes has no Signals: line/);
+  assert.ok(companionParts(copy((t) => t)).get("WEB-PROTOCOL-AND-AUTH.md"), "an unchanged copy reads");
+  const section = /^(## HTTP framing and cache attack classes[^\n]*\n)Signals: [^\n]*\n/m;
+  assert.throws(() => companionParts(copy((t) => t.replace(section, "$1"))), /WEB-PROTOCOL-AND-AUTH\.md: the section HTTP framing and cache attack classes has no Signals: line/);
   assert.throws(() => companionParts(copy((t) => t.replace(section, "$1Signals: \n"))), /has no Signals: line with words/);
-  assert.throws(() => companionParts(copy((t) => t.replace(/^Signals: [^\n]*\n/m, ""))), /CLIENT-SIDE\.md: no Signals: line with terms under the title/);
+  assert.throws(() => companionParts(copy((t) => t.replace(/^Signals: [^\n]*\n/m, ""))), /WEB-PROTOCOL-AND-AUTH\.md: no Signals: line with terms under the title/);
   assert.throws(() => companionParts(copy((t) => t.replace(/^Path signals: [^\n]*$/m, "Path signals:"))), /no Path signals: line/);
 });
 
@@ -129,8 +129,8 @@ test("each More block has its Signals: line; a missing line is an error that nam
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "more-"));
   for (const file of [...COMPANION_FILES, MORE_FILE]) fs.writeFileSync(path.join(dir, file), fs.readFileSync(path.join(__dirname, file), "utf8"));
   const edit = (file, from, to) => fs.writeFileSync(path.join(dir, file), fs.readFileSync(path.join(__dirname, file), "utf8").replace(from, to));
-  edit("CLIENT-SIDE.md", /(\*\*Cookie[^\n]*\*\*\n|\*\*Sanitizer output re-interpretation\*\*\n)Signals: [^\n]*\n/, "$1");
-  assert.throws(() => companionParts(dir), /CLIENT-SIDE\.md: the block Sanitizer output re-interpretation has no Signals: line/);
+  edit("WEB-PROTOCOL-AND-AUTH.md", /(\*\*Cookie integrity\*\*\n)Signals: [^\n]*\n/, "$1");
+  assert.throws(() => companionParts(dir), /WEB-PROTOCOL-AND-AUTH\.md: the block Cookie integrity has no Signals: line/);
   edit(MORE_FILE, /(- \*\*Atomic benefit redemption\*\*[^\n]*\n)  Signals: [^\n]*\n/, "$1");
   assert.throws(() => moreChecks(dir), /ATTACK-CLASSES\.md: the block Atomic benefit redemption has no Signals: line/);
 });
@@ -270,7 +270,7 @@ test("the broadened classes reach the packets: the ordinary bullets in every pac
   holds("CLOUD-AND-DEPLOYMENT.md", "Name and route ownership attack classes", "Registration, advertisement, and mapping origin");
   holds("CLOUD-AND-DEPLOYMENT.md", "Serverless, edge, and stateful-object attack classes", "Objects addressed by name");
   holds("CLOUD-AND-DEPLOYMENT.md", "Serverless, edge, and stateful-object attack classes", "Service-binding callee trust");
-  holds("WEB-PROTOCOL-AND-AUTH.md", "MFA, passkey, and account-transition attack classes", "Device enrollment and attestation binding");
+  holds("WEB-PROTOCOL-AND-AUTH.md", "MFA, passkey, and account-transition attack classes", "WebAuthn and passkey verification");
   holds("WEB-PROTOCOL-AND-AUTH.md", "Routing and body-parser agreement attack classes", "Path normalization and route-selection confusion");
 });
 

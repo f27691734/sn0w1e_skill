@@ -135,9 +135,8 @@ Reply with one JSON object""")
 assert DESC_PROMPT != SINGLE_PROMPT
 
 # The documents that say what to look for: the list of attack classes and its companion files.
-DESCRIPTORS = ("ATTACK-CLASSES.md", "AI-AND-LLM.md", "CLIENT-SIDE.md", "CLOUD-AND-DEPLOYMENT.md",
-               "DATA-ISOLATION-AND-LIFECYCLE.md", "DESKTOP-MOBILE-AND-LOCAL-IPC.md", "MEMORY-SAFETY-AND-BINARY.md",
-               "PROTOCOLS-RPC-AND-MESSAGING.md", "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md", "SUPPLY-CHAIN-AND-RELEASE.md",
+DESCRIPTORS = ("ATTACK-CLASSES.md", "CLOUD-AND-DEPLOYMENT.md", "MEMORY-SAFETY-AND-BINARY.md",
+               "PROTOCOLS-RPC-AND-MESSAGING.md", "RESOURCE-EXHAUSTION-AND-AVAILABILITY.md",
                "WEB-PROTOCOL-AND-AUTH.md")
 
 # kind: single | desc | skill | units | leads | next | session.  skill: git revision of the skill, or None for the working tree.

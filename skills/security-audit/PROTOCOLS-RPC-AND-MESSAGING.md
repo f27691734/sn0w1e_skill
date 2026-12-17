@@ -15,7 +15,7 @@ Split large systems by producer/consumer pair, external/internal peer role, sync
 - Schema validation proves message shape, not provenance, resource authority, ordering, or safe values. Follow decoded fields to policy and side effects.
 - Broker guarantees and application guarantees differ. Write down retry, ordering, acknowledgement, deduplication, and transaction behavior before evaluating state changes.
 - Parser disagreement requires two concrete consumers, schema versions, or wire representations and one security-relevant divergent value.
-- Use `confirmed` for source-complete paths plus bounded local producer/consumer tests. Use `needs_validation` for broker ACL, service-mesh identity, topic attachment, or compatibility behavior outside the repository.
+- Apply the source-only verdict rules in VALIDATION-AND-REPORTING.md. A decisive fact outside the repository requires `needs_validation`.
 ```
 
 ## Framing, schema, and interpretation attack classes (subagent_type: `general`)
@@ -122,24 +122,14 @@ Mail submission, relay, forwarding, and bounce handlers: compare the authenticat
 Signals: dns, resolver, txid, bailiwick, answer
 Resolver, stub, and name-cache code: an answer must match an outstanding query by unpredictable identifier, source, and question before it is cached; records outside the queried zone must be dropped; search-suffix expansion and alias chains must not turn an internal name into an externally controlled one.
 
-**Replicated state-machine determinism**
-Signals: consensus, raft, block, vote, validator
-Block, transaction, and vote validation in a replicated state machine: every check must complete before any state mutation or vote, with one canonical encoding, the same limits at admission and execution, version-gated fork rules, and no result that depends on map order, floating point, clock, or platform.
-
-**Cross-chain origin, finality, and single consumption**
-Signals: bridge, cross_chain, relayer, finality, chain_id
-Cross-chain message handlers: sender identity must come from authenticated bridge context and bind source chain, peer contract, sender, and version; the proof must match a validated root and current signer set at documented finality; the message identifier must be marked consumed atomically before the effect.
-
 ## Universal moves (apply across the above)
 
 - Draw producer → broker/transport → gateway → consumer → storage for each message family. At each hop record authenticated peer, authoritative tenant/resource fields, validation, and side effect.
-- Feed the same small fixture to every in-repo schema version or language binding. Test duplicate, missing, unknown, boundary, replayed, and reordered messages without producing load.
 - Compare normal, retry, dead-letter, replay, migration, reflection, stream, and gateway-transcoded routes. Security policy must survive transport changes.
 
 ## Validation rules (apply before reporting ANY finding here)
 
 1. Name the realistic producer or peer, accepted message, authenticated channel identity, affected principal/resource, and unauthorized mutation or disclosure.
 2. For disagreement claims, cite both parsers/consumers and the divergent decoded value. Safe rejection by either side prevents confirmation.
-3. For replay/order claims, establish actual delivery guarantees and reproduce the invariant failure with a bounded local/in-memory transport.
+3. For replay/order claims, mark unobservable delivery guarantees as missing facts.
 4. For authorization and isolation, verify all interceptor, broker ACL, gateway, and consumer layers visible in source. External attachments make the candidate `needs_validation`.
-5. Return `confirmed` only with the complete message lifecycle and observed meaningful result. Return `needs_validation` with the exact broker, service identity, route, or delivery fact required.

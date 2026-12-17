@@ -5,11 +5,11 @@
     "oneOf": [
       {
         "type": "object",
-        "description": "A source-grounded vulnerability that was independently demonstrated.",
+        "description": "A vulnerability independently verified from source and checked-in configuration alone.",
         "properties": {
           "verdict": {
             "type": "string",
-            "const": "confirmed"
+            "const": "static_confirmed"
           },
           "fingerprint": {
             "type": "string",
@@ -116,70 +116,6 @@
               "additionalProperties": false
             }
           },
-          "execution": {
-            "type": "object",
-            "description": "Target-neutral reproduction in the target's native interface.",
-            "properties": {
-              "attacker_perspective": {
-                "type": "string",
-                "minLength": 1,
-                "visibleContent": true
-              },
-              "payloads": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "items": {
-                  "type": "string"
-                }
-              },
-              "instructions": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "visibleContent": true
-                }
-              },
-              "observed_result": {
-                "type": "string",
-                "minLength": 1,
-                "visibleContent": true
-              }
-            },
-            "required": ["attacker_perspective", "payloads", "instructions", "observed_result"],
-            "additionalProperties": false
-          },
-          "remediation": {
-            "type": "object",
-            "properties": {
-              "strategy": {
-                "type": "string",
-                "minLength": 1,
-                "visibleContent": true
-              },
-              "code_changes": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "file_name": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "fixed_code": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["file_name", "fixed_code"],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": ["strategy"],
-            "additionalProperties": false
-          },
           "severity": {
             "type": "object",
             "properties": {
@@ -240,7 +176,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["verdict", "fingerprint", "title", "description", "root_cause", "intended_behavior", "trace", "evidence", "conditions", "execution", "remediation", "severity", "confidence"],
+        "required": ["verdict", "fingerprint", "title", "description", "root_cause", "intended_behavior", "trace", "evidence", "conditions", "severity", "confidence"],
         "additionalProperties": false
       },
       {
@@ -339,25 +275,9 @@
               "minLength": 1,
               "visibleContent": true
             }
-          },
-          "validation_plan": {
-            "type": "object",
-            "properties": {
-              "local": {
-                "type": "string",
-                "minLength": 1,
-                "visibleContent": true
-              },
-              "deployment": {
-                "type": "string",
-                "minLength": 1,
-                "visibleContent": true
-              }
-            },
-            "additionalProperties": false
           }
         },
-        "required": ["verdict", "fingerprint", "title", "description", "claimed_root_cause", "trace", "evidence", "blockers", "validation_plan"],
+        "required": ["verdict", "fingerprint", "title", "description", "claimed_root_cause", "trace", "evidence", "blockers"],
         "additionalProperties": false
       },
       {

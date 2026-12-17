@@ -4,7 +4,7 @@ Path signals: \.(c|cc|cpp|cxx|h|hh|hpp|hxx)$, (^|/)(ffi|sys|native|kernel)/
 
 #### When to use this file
 
-Reach for this file when the target processes untrusted bytes in a memory-unsafe or privileged context: C/C++/Objective-C, Rust `unsafe`, FFI, kernel modules and drivers, parsers and decoders, network daemons, firmware, binary loaders, language runtimes, and JITs. Use `PROTOCOLS-RPC-AND-MESSAGING.md` for protocol authorization and state-machine logic, and this file for process integrity, memory safety, ABI boundaries, and loader behavior.
+Reach for this file when the target processes untrusted bytes in a memory-unsafe or privileged context: C/C++/Objective-C, Rust `unsafe`, FFI, kernel modules and drivers, parsers and decoders, network daemons, binary loaders, language runtimes, and JITs. Use `PROTOCOLS-RPC-AND-MESSAGING.md` for protocol authorization and state-machine logic, and this file for process integrity, memory safety, ABI boundaries, and loader behavior.
 
 Pick relevant classes from Phase 1 and split large targets by parser, allocator/lifetime, FFI, concurrency, loader, runtime, or privileged interface.
 
@@ -13,9 +13,8 @@ Pick relevant classes from Phase 1 and split large targets by parser, allocator/
 ```
 - Re-derive every bound and lifetime from attacker-controlled inputs and all callers. Validate against the worst accepted case, not a typical test vector.
 - A panic, sanitizer finding, or crash proves a defect only when a realistic untrusted input reaches it. Do not infer memory corruption, code execution, or shared availability impact from a label alone.
-- Validate in a local harness with sanitizers, deterministic concurrency tests, existing fuzz targets, and debugger-assisted fault classification. Stop after proving the violated invariant and observable impact; do not develop post-corruption techniques.
 - Assembly, JIT code, custom allocators, intra-object accesses, and foreign libraries can escape sanitizer coverage. Identify which relevant instructions are instrumented.
-- Classify as `confirmed` only after source evidence and bounded local validation establish the defect and effect. Use `needs_validation` when ABI, allocator, architecture, feature, deployment, or reachability facts remain unknown.
+- Apply the source-only verdict rules in VALIDATION-AND-REPORTING.md. A decisive fact outside the repository requires `needs_validation`.
 ```
 
 ## Bounds, integer, and representation attack classes (subagent_type: `general`)
@@ -70,7 +69,7 @@ Signals: dlopen, loadlibrary, plugin, elf, relocation, jit, mmap
 A privileged process loads a library, plugin, runtime image, or helper from a path writable by a less-trusted principal, or resolves a bare name through an attacker-influenceable working directory or environment. Compare intended installation ownership with each fallback and compatibility search path. A user loading their own plugin into their own process is not a boundary violation.
 
 **Missing artifact identity or signature binding**
-A loader verifies one file or metadata record but maps a different image because path resolution, file replacement, architecture slices, or embedded resources are not bound to the check. Supply-channel authenticity belongs in `SUPPLY-CHAIN-AND-RELEASE.md`; this class covers the local verification-to-map gap.
+A loader verifies one file or metadata record but maps a different image because path resolution, file replacement, architecture slices, or embedded resources are not bound to the check. Only the local verification-to-map gap is in scope.
 
 **Malformed binary metadata and relocation handling**
 Offsets, counts, sections, relocations, symbols, bytecode, or debug metadata are trusted before range, overlap, and representation checks. Test parsers with bounded local fixtures and sanitizers. Separate memory corruption from a safely rejected malformed file.
@@ -95,18 +94,6 @@ A device node, admin socket, helper, or management API validates shape but not t
 
 ## More attack classes (subagent_type: `general`)
 
-**Boot-stage verification, version floor, and measurement**
-Signals: bootloader, firmware, rollback, measur, tpm, secure_boot
-Every boot-stage transfer of control, including recovery, fallback slot, and optional-component paths: the stage must be verified with a non-revoked key, compared with a version floor held in hardware-protected monotonic state, and measured over the exact bytes executed; boot must halt on any error.
-
-**Bus requester windows and device-written descriptors**
-Signals: iommu, dma, descriptor, mmio, pcie
-Driver and firmware code that programs bus translation tables or register windows, or reads addresses and lengths from device-written descriptors: each requester must have default-deny, bounded windows in force before enable and after every reset; device-supplied values must be range-checked without truncation.
-
-**Hardware-backed key command policy**
-Signals: keystore, secure_element, trustzone, tee, hsm, pkcs11
-Command handlers of secure elements, trusted applications, and key stores: root keys must be non-exportable; each handle must be checked for caller identity, object type, and lifecycle state; imported wrapped keys must be authenticated and bound to one use; a key must not serve two derivation purposes.
-
 **Externally controlled format string**
 Signals: printf, sprintf, snprintf, vsnprintf, syslog
 Every call to a variadic formatting, system-log, or logging function, and each wrapper that forwards an argument as the format: the format must be a constant or a vetted catalog entry. Text from input, a peer, or a translation file must go only in data arguments.
@@ -122,10 +109,6 @@ Each syscall, ioctl, netlink, or driver command handler: unknown flags, non-zero
 **Namespace and object ownership at the final operation**
 Signals: capable, ns_capable, setuid, user_ns, cap_sys_admin
 The privilege check in each device, ioctl, admin-socket, and setuid-helper operation: it must evaluate privilege against the namespace that owns the target object, not the caller's own namespace, and then check ownership of the specific object. A capability alone, or a successful open, is not authorization.
-
-**Lengths forwarded to a device**
-Signals: dma, firmware, mailbox, doorbell, ring
-Lengths, counts, and addresses that a handler forwards to hardware, firmware, or a shared device buffer: each must be checked against the size of the mapped or allocated region, using the kernel-owned copy of the request, not a value that the caller or device can change afterwards.
 
 **Endpoint creation mode and secondary commands**
 Signals: mknod, debugfs, sysfs, umask, chmod
@@ -147,12 +130,8 @@ Syscall filter definitions, virtual device and shared-filesystem lists, and brok
 
 - Audit fixes and duplicated paths for the same source-to-sink shape. A check in one caller, architecture, protocol role, feature flag, or compatibility path does not protect its siblings.
 - Build a table for every parser or FFI boundary: accepted length/type, checked representation, allocation owner, consumer, thread, and teardown. Most native findings are one disagreement in that table.
-- Use existing corpora and small locally generated boundary fixtures. Save exact sanitizer/runtime output and the input property that triggers it; avoid large resource consumption and any live target.
 
 ## Validation rules (apply before reporting ANY finding here)
 
 1. Establish a realistic untrusted entry and exact operation that violates a bounds, type, lifetime, ABI, concurrency, loader, or authority invariant.
 2. Classify the observable effect: invalid read, invalid write, stale alias, wrong object, uninitialized output, unauthorized image load, deadlock, or safe process termination. Do not claim a stronger effect than observed.
-3. Run the narrowest local harness, existing test, sanitizer, or fuzzer needed to reproduce the effect. Verify sanitizer coverage of the faulting operation and record architecture/build conditions.
-4. For concurrency, use a deterministic schedule or sanitizer trace. For binary loading, prove the checked identity differs from the mapped identity and name the lower-trust writer.
-5. Return `confirmed` findings only with exact input, source trace, and observed result. Return `needs_validation` for a specific unresolved reachability, ABI, build, deployment, or runtime fact and state the bounded check needed.
