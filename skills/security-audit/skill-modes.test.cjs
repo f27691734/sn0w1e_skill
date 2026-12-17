@@ -44,3 +44,20 @@ test("agent entry points do not route to other reviews or the old planner", () =
     assert.equal(read(file).match(obsolete)?.[0], undefined, file);
   }
 });
+
+test("audit retains twelve additional groups and five companion documents", () => {
+  const classes = read("ATTACK-CLASSES.md");
+  assert.equal(classes.match(/^\*\*More to check:/gm).length, 12);
+  const companions = ["CLOUD-AND-DEPLOYMENT", "MEMORY-SAFETY-AND-BINARY", "PROTOCOLS-RPC-AND-MESSAGING",
+    "RESOURCE-EXHAUSTION-AND-AVAILABILITY", "WEB-PROTOCOL-AND-AUTH"];
+  assert.equal(classes.match(/^> \*\*/gm).length, companions.length);
+  for (const name of companions) {
+    assert.ok(classes.includes(name + ".md"));
+    assert.doesNotMatch(read(name + ".md"), /\x60confirmed\x60|Cross-chain origin|Device identity lifecycle/);
+  }
+  const docs = [skill, classes, ...["RECONNAISSANCE", "HUNTING", "VALIDATION-AND-REPORTING"].map(name => read(name + ".md"))];
+  for (const doc of docs) {
+    assert.doesNotMatch(doc, /AI-AND-LLM|CLIENT-SIDE|SUPPLY-CHAIN-AND-RELEASE|DATA-ISOLATION-AND-LIFECYCLE|DESKTOP-MOBILE-AND-LOCAL-IPC|validation_plan|\x60confirmed\x60|method: "local"/);
+    for (const block of doc.matchAll(/\x60{3}json\n([\s\S]*?)\n\x60{3}/g)) JSON.parse(block[1]);
+  }
+});

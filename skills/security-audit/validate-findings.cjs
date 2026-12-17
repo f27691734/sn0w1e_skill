@@ -557,13 +557,6 @@ function collectFindingSemanticErrors(findings) {
         }
       });
     }
-    if (finding.remediation && Array.isArray(finding.remediation.code_changes)) {
-      finding.remediation.code_changes.forEach((change, changeIndex) => {
-        if (change && hasOwn(change, "file_name") && !isSafeRelativeSourcePath(change.file_name)) {
-          errors.push(`${base}.remediation.code_changes[${changeIndex}].file_name: must be a safe repository-relative source path`);
-        }
-      });
-    }
 
     if (Array.isArray(finding.trace) && finding.trace.length === 1) {
       const kind = finding.trace[0] && finding.trace[0].kind;
@@ -586,15 +579,9 @@ function collectFindingSemanticErrors(findings) {
     }
 
     const verdict = finding.verdict;
-    if (verdict === "confirmed") {
-      for (const forbidden of ["claimed_root_cause", "blockers", "validation_plan", "reason"]) {
-        if (hasOwn(finding, forbidden)) errors.push(`${base}: confirmed finding must not contain ${safeQuote(forbidden)}`);
-      }
-      if (!finding.execution || typeof finding.execution !== "object" || typeof finding.execution.observed_result !== "string" || !hasVisibleProse(finding.execution.observed_result)) {
-        errors.push(`${base}: confirmed finding requires a visible execution observed_result`);
-      }
-      if (!finding.remediation || typeof finding.remediation !== "object" || typeof finding.remediation.strategy !== "string" || !hasVisibleProse(finding.remediation.strategy)) {
-        errors.push(`${base}: confirmed finding requires visible remediation`);
+    if (verdict === "static_confirmed") {
+      for (const forbidden of ["execution", "remediation", "claimed_root_cause", "blockers", "validation_plan", "reason"]) {
+        if (hasOwn(finding, forbidden)) errors.push(`${base}: static_confirmed finding must not contain ${safeQuote(forbidden)}`);
       }
       const overall = finding.severity && finding.severity.overall_severity;
       const impact = finding.severity && finding.severity.impact && finding.severity.impact.score;
@@ -603,14 +590,8 @@ function collectFindingSemanticErrors(findings) {
       }
     } else if (verdict === "needs_validation") {
       if (hasOwn(finding, "severity")) errors.push(`${base}: needs_validation finding must not contain "severity"`);
-      for (const forbidden of ["execution", "remediation", "reason", "root_cause"]) {
+      for (const forbidden of ["validation_plan", "execution", "remediation", "reason", "root_cause"]) {
         if (hasOwn(finding, forbidden)) errors.push(`${base}: needs_validation finding must not contain ${safeQuote(forbidden)}`);
-      }
-      const plan = finding.validation_plan;
-      const hasLocalPlan = plan && typeof plan.local === "string" && hasVisibleProse(plan.local);
-      const hasDeploymentPlan = plan && typeof plan.deployment === "string" && hasVisibleProse(plan.deployment);
-      if (!hasLocalPlan && !hasDeploymentPlan) {
-        errors.push(`${base}.validation_plan: requires at least one visible local or deployment plan`);
       }
     } else if (verdict === "rejected") {
       for (const forbidden of ["severity", "execution", "remediation", "blockers", "validation_plan", "root_cause"]) {

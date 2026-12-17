@@ -51,9 +51,9 @@ function evidence(file = "src/handler.c", line = 10) {
   return { file, line, description: "The source performs the operation without the required check." };
 }
 
-function confirmed() {
+function static_confirmed() {
   return {
-    verdict: "confirmed",
+    verdict: "static_confirmed",
     fingerprint: "src-handler-missing-check",
     title: "Missing ownership check",
     description: "An attacker can reach an operation without the intended ownership check.",
@@ -62,13 +62,6 @@ function confirmed() {
     trace: [source("entrypoint"), source("propagation", "src/model.c", 20), source("sink", "src/store.c", 30)],
     evidence: [evidence()],
     conditions: [],
-    execution: {
-      attacker_perspective: "An unprivileged remote user with their own account.",
-      payloads: ["An object identifier owned by another user."],
-      instructions: ["Submit the identifier through the public operation."],
-      observed_result: "The other user's object changes.",
-    },
-    remediation: { strategy: "Check ownership before the state change." },
     severity: {
       likelihood: { score: "medium", reason: "The operation is directly reachable." },
       impact: { score: "medium", reason: "The attacker changes one protected object." },
@@ -88,10 +81,6 @@ function needsValidation() {
     trace: [source()],
     evidence: [evidence()],
     blockers: ["The generated parser source is absent from this checkout."],
-    validation_plan: {
-      local: "Generate the parser and submit the smallest input that exceeds the documented limit.",
-      deployment: "In an approved test deployment, confirm the request reaches the generated parser and record the bounded observable result.",
-    },
   };
 }
 
@@ -161,7 +150,7 @@ function writeFiles(directory, files) {
   }
 }
 
-// Source files that hold every location of confirmed(), each on its last line.
+// Source files that hold every location of static_confirmed(), each on its last line.
 function sourceFiles() {
   return {
     "src/handler.c": "line\n".repeat(10),
@@ -224,19 +213,13 @@ function assertNoInjectedControlBytes(output) {
 }
 
 function producerShapedFindings() {
-  const demonstrated = confirmed();
+  const demonstrated = static_confirmed();
   demonstrated.conditions = [{
     kind: "authentication_level",
     description: "The attacker needs a normal account.",
   }];
-  demonstrated.execution.payloads = ["", " \t\r\n", "\u0000\u001f\u007f", "\u034f", "\ufe0f", "\ud800", "\udc00", "[{,}]\\\""];
-  demonstrated.remediation.code_changes = [{
-    file_name: "src/handler.c",
-    fixed_code: "",
-  }];
 
   const blocked = needsValidation();
-  delete blocked.validation_plan.deployment;
 
   return [demonstrated, blocked, rejected()];
 }
@@ -251,13 +234,12 @@ test("schema is an actual top-level array with exactly three branches", () => {
   assert.equal(schema.type, "array");
   assert.equal(schema.items.oneOf.length, 3);
   assert.deepEqual(schema.items.oneOf.map((branch) => branch.properties.verdict.const), [
-    "confirmed", "needs_validation", "rejected",
+    "static_confirmed", "needs_validation", "rejected",
   ]);
   const confirmedSchema = schema.items.oneOf[0].properties;
   assert.equal(confirmedSchema.title.visibleContent, true);
-  assert.equal(confirmedSchema.execution.properties.payloads.items.minLength, undefined);
-  assert.equal(confirmedSchema.execution.properties.payloads.items.visibleContent, undefined);
-  assert.equal(confirmedSchema.remediation.properties.code_changes.items.properties.fixed_code.minLength, undefined);
+  assert.equal(confirmedSchema.execution, undefined);
+  assert.equal(confirmedSchema.remediation, undefined);
 });
 
 test("accepts a producer-shaped findings document through the CLI", () => {
@@ -268,17 +250,11 @@ test("accepts a producer-shaped findings document through the CLI", () => {
 
 test("accepts empty output and each complete branch", () => {
   assert.deepEqual(errorsFor([]), []);
-  assert.deepEqual(errorsFor([confirmed(), needsValidation(), rejected()]), []);
-  const localOnly = needsValidation();
-  delete localOnly.validation_plan.deployment;
-  assert.deepEqual(errorsFor([localOnly]), []);
-  const deploymentOnly = needsValidation();
-  delete deploymentOnly.validation_plan.local;
-  assert.deepEqual(errorsFor([deploymentOnly]), []);
+  assert.deepEqual(errorsFor([static_confirmed(), needsValidation(), rejected()]), []);
 });
 
 test("allows a one-line finding trace", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.trace = [source("entrypoint")];
   assert.deepEqual(errorsFor([finding]), []);
 });
@@ -288,14 +264,14 @@ test("bounds source line numbers from above", () => {
   // 1e21 and 1e308, so without an upper bound a finding can claim a line no
   // file has and JSON re-serializes it in exponential form.
   for (const line of [LIMITS.sourceLine + 1, Number.MAX_SAFE_INTEGER, 1e21, 1e308]) {
-    rejectMutation(confirmed, (finding) => { finding.trace[0].line = line; });
-    rejectMutation(confirmed, (finding) => { finding.evidence[0].line = line; });
+    rejectMutation(static_confirmed, (finding) => { finding.trace[0].line = line; });
+    rejectMutation(static_confirmed, (finding) => { finding.evidence[0].line = line; });
   }
 });
 
 test("allows source line numbers up to the limit", () => {
   for (const line of [1, 2, LIMITS.sourceLine]) {
-    const finding = confirmed();
+    const finding = static_confirmed();
     finding.trace[0].line = line;
     finding.evidence[0].line = line;
     assert.deepEqual(errorsFor([finding]), []);
@@ -303,7 +279,7 @@ test("allows source line numbers up to the limit", () => {
 });
 
 test("a bounded line number survives a JSON round trip as an integer", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.trace[0].line = LIMITS.sourceLine;
   assert.deepEqual(errorsFor([finding]), []);
   assert.equal(JSON.stringify(finding.trace[0].line), String(LIMITS.sourceLine));
@@ -312,13 +288,13 @@ test("a bounded line number survives a JSON round trip as an integer", () => {
 
 test("rejects empty required content", () => {
   const cases = [
-    [confirmed, (finding) => { finding.title = ""; }],
-    [confirmed, (finding) => { finding.title = "   "; }],
-    [confirmed, (finding) => { finding.evidence = []; }],
-    [confirmed, (finding) => { finding.execution.payloads = []; }],
-    [confirmed, (finding) => { finding.execution.instructions = []; }],
-    [confirmed, (finding) => { finding.execution.observed_result = ""; }],
-    [confirmed, (finding) => { finding.remediation.strategy = ""; }],
+    [static_confirmed, (finding) => { finding.title = ""; }],
+    [static_confirmed, (finding) => { finding.title = "   "; }],
+    [static_confirmed, (finding) => { finding.evidence = []; }],
+    [static_confirmed, (finding) => { finding.execution = {}; }],
+    [static_confirmed, (finding) => { delete finding.severity; }],
+    [static_confirmed, (finding) => { finding.conditions = null; }],
+    [static_confirmed, (finding) => { finding.remediation = {}; }],
     [needsValidation, (finding) => { finding.blockers = []; }],
     [needsValidation, (finding) => { finding.validation_plan = {}; }],
     [needsValidation, (finding) => { finding.validation_plan = { local: " " }; }],
@@ -327,30 +303,19 @@ test("rejects empty required content", () => {
   for (const [factory, mutate] of cases) rejectMutation(factory, mutate);
 });
 
-test("preserves exact payload and replacement-code strings", () => {
-  const finding = confirmed();
-  const payloads = ["", " \t\r\n", "\u0000\u001f\u007f", "\u034f", "\ufe0f", "\ud800", "\udc00"];
-  const fixedCode = "\u0000 \t\r\n\u001f\u007f\u034f\ufe0f\ud800x\udc00";
-  finding.execution.payloads = payloads.slice();
-  finding.remediation.code_changes = [{ file_name: "src/handler.c", fixed_code: fixedCode }];
-
-  assert.deepEqual(errorsFor([finding]), []);
-  assert.deepEqual(finding.execution.payloads, payloads);
-  assert.equal(finding.remediation.code_changes[0].fixed_code, fixedCode);
+test("rejects a legacy runtime verdict even with complete static evidence", () => {
+  rejectMutation(static_confirmed, (finding) => { finding.verdict = "confirmed"; });
 });
 
 test("rejects invalid scalars and whitespace, control, format, or default-ignorable prose", () => {
   for (const invisible of ["\u0000\t\r\n\u001f\u007f\u200b", "\u034f", "\ufe0f", "\ud800", "\udc00", "visible\ud800"]) {
     const cases = [
-      [confirmed, (finding) => { finding.title = invisible; }],
-      [confirmed, (finding) => { finding.trace[0].scope = invisible; }],
-      [confirmed, (finding) => { finding.evidence[0].description = invisible; }],
-      [confirmed, (finding) => { finding.execution.instructions = [invisible]; }],
-      [confirmed, (finding) => { finding.remediation.strategy = invisible; }],
-      [confirmed, (finding) => { finding.severity.impact.reason = invisible; }],
-      [confirmed, (finding) => { finding.confidence.reason = invisible; }],
+      [static_confirmed, (finding) => { finding.title = invisible; }],
+      [static_confirmed, (finding) => { finding.trace[0].scope = invisible; }],
+      [static_confirmed, (finding) => { finding.evidence[0].description = invisible; }],
+      [static_confirmed, (finding) => { finding.severity.impact.reason = invisible; }],
+      [static_confirmed, (finding) => { finding.confidence.reason = invisible; }],
       [needsValidation, (finding) => { finding.blockers = [invisible]; }],
-      [needsValidation, (finding) => { finding.validation_plan = { local: invisible }; }],
       [rejected, (finding) => { finding.reason = invisible; }],
     ];
     for (const [factory, mutate] of cases) rejectMutation(factory, mutate);
@@ -358,9 +323,9 @@ test("rejects invalid scalars and whitespace, control, format, or default-ignora
 });
 
 test("quotes input-derived controls in direct validation values and paths", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.trace[0].kind = `invalid-${TERMINAL_CONTROL_PAYLOAD}`;
-  finding.execution[`extra-${TERMINAL_CONTROL_PAYLOAD}`] = "value";
+  finding.severity[`extra-${TERMINAL_CONTROL_PAYLOAD}`] = "value";
 
   const cyclic = {};
   cyclic[`path-${TERMINAL_CONTROL_PAYLOAD}`] = cyclic;
@@ -376,13 +341,13 @@ test("quotes input-derived controls in direct validation values and paths", () =
 });
 
 test("rejects line zero", () => {
-  rejectMutation(confirmed, (finding) => { finding.trace[0].line = 0; });
+  rejectMutation(static_confirmed, (finding) => { finding.trace[0].line = 0; });
   rejectMutation(rejected, (finding) => { finding.evidence[0].line = 0; });
 });
 
 test("does not treat inherited or Object-prototype properties as schema properties", () => {
-  rejectMutation(confirmed, (finding) => { finding.constructor = "not allowed"; });
-  const inherited = Object.create({ verdict: "confirmed" });
+  rejectMutation(static_confirmed, (finding) => { finding.constructor = "not allowed"; });
+  const inherited = Object.create({ verdict: "static_confirmed" });
   assert(errorsFor([inherited]).some((error) => error.includes("exactly one")));
   assert(collect(Object.create({ constructor: "inherited" }), {
     type: "object",
@@ -400,7 +365,7 @@ test("oneOf requires exactly one passing branch", () => {
 });
 
 test("names the verdict when a record matches no verdict branch", () => {
-  const allowed = "(expected one of \"confirmed\", \"needs_validation\", \"rejected\")";
+  const allowed = "(expected one of \"static_confirmed\", \"needs_validation\", \"rejected\")";
   for (const verdict of ["Rejected", "false_positive", 7, null]) {
     const record = rejected();
     record.verdict = verdict;
@@ -415,7 +380,7 @@ test("names the verdict when a record matches no verdict branch", () => {
   assert(errorsFor([missing]).includes("$[0]: missing required field \"verdict\""));
 
   const mismatched = rejected();
-  mismatched.severity = confirmed().severity;
+  mismatched.severity = static_confirmed().severity;
   const mismatchedErrors = errorsFor([mismatched]);
   assert(mismatchedErrors.some((error) => error.includes("unexpected field \"severity\"")));
   assert(!mismatchedErrors.some((error) => error.includes("$[0].verdict")));
@@ -427,7 +392,7 @@ test("names the verdict when a record matches no verdict branch", () => {
 });
 
 test("rejects duplicate fingerprints and unique array entries", () => {
-  const first = confirmed();
+  const first = static_confirmed();
   const second = rejected();
   second.fingerprint = first.fingerprint;
   assert(errorsFor([first, second]).some((error) => error.includes("duplicate of")));
@@ -456,19 +421,19 @@ test("bounds canonical uniqueness keys and Set storage", () => {
 });
 
 test("rejects an oversized object in the parsed document", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.extra = Object.fromEntries(Array.from({ length: LIMITS.objectFields + 1 }, (_, index) => [`k${index}`, null]));
   assert(errorsFor([finding]).some((error) => error.includes(`exceeds ${LIMITS.objectFields} object fields`)));
 });
 
 test("requires findings to be sorted by fingerprint", () => {
-  const first = confirmed();
+  const first = static_confirmed();
   const second = rejected();
   assert(errorsFor([second, first]).some((error) => error.includes("sorted lexicographically")));
 });
 
 test("rejects severity above demonstrated impact", () => {
-  rejectMutation(confirmed, (finding) => {
+  rejectMutation(static_confirmed, (finding) => {
     finding.severity.overall_severity = "high";
     finding.severity.impact.score = "medium";
   });
@@ -511,23 +476,19 @@ test("rejects unsafe source paths", () => {
     "src/file.c.",
   ];
   for (const badPath of badPaths) {
-    rejectMutation(confirmed, (finding) => { finding.trace[0].file = badPath; });
+    rejectMutation(static_confirmed, (finding) => { finding.trace[0].file = badPath; });
   }
   rejectMutation(rejected, (finding) => { finding.evidence[0].file = "NUL.txt"; });
-  rejectMutation(confirmed, (finding) => {
-    finding.remediation.code_changes = [{ file_name: "src/file:name.c", fixed_code: "replacement" }];
+  rejectMutation(static_confirmed, (finding) => {
+    finding.evidence[0].file = "src/file:name.c";
   });
 });
 
 test("accepts legitimate Unicode source paths and prose", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.title = "Finding \ud83d\ude00 cafe\u0301";
   finding.trace[0].file = "src/日本語/cafe\u0301-\ud83d\ude00.ts";
   finding.evidence[0].file = "src/mañana/файл.ts";
-  finding.remediation.code_changes = [{
-    file_name: "src/修正/éxito.ts",
-    fixed_code: "replacement",
-  }];
   assert.deepEqual(errorsFor([finding]), []);
 });
 
@@ -541,7 +502,7 @@ test("CLI rejects input above the byte limit without an exception trace", () => 
 
 test("CLI rejects invalid UTF-8 without replacement or an exception trace", () => {
   const findings = producerShapedFindings();
-  findings[0].execution.payloads = ["INVALID_UTF8"];
+  findings[0].description = "INVALID_UTF8";
   const encoded = Buffer.from(JSON.stringify(findings));
   const marker = Buffer.from("INVALID_UTF8");
   const markerOffset = encoded.indexOf(marker);
@@ -560,9 +521,9 @@ test("CLI rejects invalid UTF-8 without replacement or an exception trace", () =
 });
 
 test("quotes input-derived controls in CLI validation errors", () => {
-  const finding = confirmed();
+  const finding = static_confirmed();
   finding.trace[0].kind = `invalid-${TERMINAL_CONTROL_PAYLOAD}`;
-  finding.execution[`extra-${TERMINAL_CONTROL_PAYLOAD}`] = "value";
+  finding.severity[`extra-${TERMINAL_CONTROL_PAYLOAD}`] = "value";
   const result = runCli(JSON.stringify([finding]));
 
   assert.equal(result.status, 1, cliOutput(result));
@@ -601,7 +562,7 @@ test("does not reflect controls from a failed CLI input path", () => {
   }
 });
 
-test("CLI rejects lone-surrogate prose without changing payload semantics", () => {
+test("CLI rejects lone-surrogate prose", () => {
   const findings = producerShapedFindings();
   findings[0].title = "\ud800";
   const result = runCli(JSON.stringify(findings));
@@ -699,7 +660,7 @@ test("CLI rejects an argument list that is not one input path", () => {
     const validPath = path.join(directory, "valid.json");
     const invalidPath = path.join(directory, "invalid.json");
     fs.writeFileSync(validPath, JSON.stringify(producerShapedFindings()));
-    fs.writeFileSync(invalidPath, JSON.stringify([{ verdict: "confirmed" }]));
+    fs.writeFileSync(invalidPath, JSON.stringify([{ verdict: "static_confirmed" }]));
 
     const single = runValidator([validPath]);
     assert.equal(single.status, 0, cliOutput(single));
@@ -746,7 +707,7 @@ test("a unit-review findings.json gets a clear error; another object stays a typ
 
 test("--repo accepts locations that exist in the repository", () => {
   withRepository(sourceFiles(), (repository) => {
-    assert.deepEqual(validateDocument([confirmed()], schema, repository), []);
+    assert.deepEqual(validateDocument([static_confirmed()], schema, repository), []);
 
     const contents = JSON.stringify(producerShapedFindings());
     for (const args of [["--repo", repository], ["--repo", `${repository}${path.sep}`]]) {
@@ -775,7 +736,7 @@ test("the source location checks run only with --repo", () => {
 
 test("--repo leaves an out-of-range line to the semantic check", () => {
   withRepository(sourceFiles(), (repository) => {
-    const finding = confirmed();
+    const finding = static_confirmed();
     finding.trace[0].line = 1e21;
     const errors = validateDocument([finding], schema, repository);
     assert.equal(errors.filter((error) => error.startsWith("$[0].trace[0].line:")).length, 1, JSON.stringify(errors));
@@ -791,7 +752,7 @@ test("--repo rejects a line past the last line of the file", () => {
   files["src/cr-only.c"] = "first\rsecond\rthird";
   files["src/mixed.c"] = "first\nsecond\r\nthird\rfourth\n";
   withRepository(files, (repository) => {
-    const errors = validateDocument([confirmed()], schema, repository);
+    const errors = validateDocument([static_confirmed()], schema, repository);
     assert.deepEqual(errors, [
       '$[0].trace[2].line: 30 is past the last line of source file "src/store.c", which has 29 line(s)',
     ]);
@@ -816,7 +777,7 @@ test("--repo rejects a line past the last line of the file", () => {
       ]);
     }
 
-    const result = runCli(JSON.stringify([confirmed()]), { args: ["--repo", repository] });
+    const result = runCli(JSON.stringify([static_confirmed()]), { args: ["--repo", repository] });
     const output = cliOutput(result);
     assert.equal(result.status, 1, output);
     assert.match(result.stderr, /ERROR: \$\[0\]\.trace\[2\]\.line: 30 is past the last line of source file "src\/store\.c"/);
@@ -830,7 +791,7 @@ test("--repo rejects a missing file and a file that is not regular", () => {
   delete files["src/model.c"];
   files["src/directory.c/inner.c"] = "line\n";
   withRepository(files, (repository) => {
-    assert.deepEqual(validateDocument([confirmed()], schema, repository), [
+    assert.deepEqual(validateDocument([static_confirmed()], schema, repository), [
       '$[0].trace[1].file: source file "src/model.c" does not exist in the repository directory',
     ]);
 
@@ -844,7 +805,7 @@ test("--repo rejects a missing file and a file that is not regular", () => {
       '$[0].evidence[0].file: source file "src/handler.c/child.c" does not exist in the repository directory',
     ]);
 
-    const result = runCli(JSON.stringify([confirmed()]), { args: ["--repo", repository] });
+    const result = runCli(JSON.stringify([static_confirmed()]), { args: ["--repo", repository] });
     assert.equal(result.status, 1, cliOutput(result));
     assert.match(result.stderr, /ERROR: \$\[0\]\.trace\[1\]\.file: source file "src\/model\.c" does not exist in the repository directory/);
   });
@@ -913,7 +874,7 @@ test("--repo rejects a path that leaves the repository directory", (t) => {
     // The repository directory itself may be reached through a symlink.
     const repositoryLink = path.join(directory, "repo-link");
     fs.symlinkSync(repository, repositoryLink);
-    assert.deepEqual(validateDocument([confirmed()], schema, repositoryLink), []);
+    assert.deepEqual(validateDocument([static_confirmed()], schema, repositoryLink), []);
   });
 });
 
@@ -925,11 +886,11 @@ test("--repo fails closed when the directory is not usable", () => {
       assert.equal(result.status, 1, cliOutput(result));
       assert.equal(result.stderr, "Failed to read repository directory: --repo must name an existing directory\n");
       assert.equal(result.stdout, "");
-      assert.deepEqual(validateDocument([confirmed()], schema, repo), [
+      assert.deepEqual(validateDocument([static_confirmed()], schema, repo), [
         "$: repository directory must be an existing directory",
       ]);
     }
-    assert.notEqual(validateDocument([confirmed()], schema, "").length, 0);
+    assert.notEqual(validateDocument([static_confirmed()], schema, "").length, 0);
   });
 });
 
@@ -976,13 +937,13 @@ test("reads input without O_NOFOLLOW and O_NONBLOCK with the unsafe-open opt-in"
     assert.equal(withRepo.status, 0, cliOutput(withRepo));
     assert.equal(withRepo.stderr.match(/^warning:/gm).length, 1, cliOutput(withRepo));
 
-    const pastEnd = confirmed();
+    const pastEnd = static_confirmed();
     pastEnd.trace[2].line = 31;
     const rejectedLine = runCli(JSON.stringify([pastEnd]), { nodeArgs, args: [...optIn, "--repo", repository] });
     assert.equal(rejectedLine.status, 1, cliOutput(rejectedLine));
     assert.match(rejectedLine.stderr, /\$\[0\]\.trace\[2\]\.line: 31 is past the last line/);
 
-    const invalid = runCli(JSON.stringify([{ verdict: "confirmed" }]), { nodeArgs, args: optIn });
+    const invalid = runCli(JSON.stringify([{ verdict: "static_confirmed" }]), { nodeArgs, args: optIn });
     assert.equal(invalid.status, 1, cliOutput(invalid));
     assert.match(invalid.stderr, /FAIL: \d+ validation error\(s\)/);
 
@@ -1083,7 +1044,7 @@ test("CLI rejects an oversized object without an exception trace", () => {
 
 test("CLI boundary object at the field limit reaches schema validation", () => {
   const fields = [
-    "\"verdict\":\"confirmed\"",
+    "\"verdict\":\"static_confirmed\"",
     ...Array.from({ length: LIMITS.objectFields - 1 }, (_, index) => `"field${index}":null`),
   ];
   const result = runCli(`[{${fields.join(",")}}]`);
@@ -1117,13 +1078,13 @@ test("CLI rejects duplicate object keys instead of keeping the last one", () => 
 });
 
 test("CLI keeps distinct decoded keys and identical keys in separate objects", () => {
-  const finding = confirmed();
-  finding.execution.payloads = [{}];
+  const finding = static_confirmed();
+  finding.trace = [{}];
   const separateObjects = JSON.stringify([finding]);
   const result = runCli(separateObjects.replace("[{}]", "[{\"a\":1,\"A\":1,\"\\u00e9\":1,\"e\\u0301\":1}]"));
   assert.equal(result.status, 1, cliOutput(result));
   assert.doesNotMatch(result.stderr, /duplicate object key/);
-  assert.match(result.stderr, /payloads\[0\]: expected string/);
+  assert.match(result.stderr, /trace\[0\]/);
 
   const findings = [rejected(), { ...rejected(), fingerprint: "src-router-auth-bypass-2" }];
   const sameKeys = runCli(JSON.stringify(findings));
@@ -1159,7 +1120,7 @@ test("caps malformed 1000-finding validation output", () => {
 
 test("caps amplified in-limit findings output under a constrained Node heap", () => {
   const findings = Array.from({ length: 750 }, () => ({
-    verdict: "confirmed",
+    verdict: "static_confirmed",
     trace: Array.from({ length: LIMITS.arrayItems }, () => 0),
     evidence: Array.from({ length: LIMITS.arrayItems }, () => 0),
   }));

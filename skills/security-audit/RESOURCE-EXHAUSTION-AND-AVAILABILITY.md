@@ -13,16 +13,16 @@ Use `MEMORY-SAFETY-AND-BINARY.md` for memory-integrity defects and `PROTOCOLS-RP
 ```
 - Require an input-to-cost path, a missing effective bound, and impact on another user, shared service, safety function, or operator-owned spend. Self-limiting work in the requester's own process is not a service vulnerability.
 - A missing rate limit is not enough. Check body/message/file caps, concurrency, queues, deadlines, database constraints, upstream gateways, and per-tenant quotas before calling a path unbounded.
-- Do not run stress, saturation, or production tests. Use asymptotic analysis, small boundary fixtures, mocked paid calls, strict local resource limits, and deterministic cancellation tests.
+- Do not run stress, saturation, or production tests.
 - State attacker cost, service work, persistence, scope, and recovery. One bounded input with superlinear or persistent shared effect is materially different from sustained volume.
-- Use `confirmed` for source-visible bounds failures demonstrated safely. Use `needs_validation` when upstream caps, deployed topology, autoscaling, paid quota, or recovery behavior is outside the repository.
+- Apply the source-only verdict rules in VALIDATION-AND-REPORTING.md. A decisive fact outside the repository requires `needs_validation`.
 ```
 
 ## Computational amplification attack classes (subagent_type: `general`)
 Signals: regex, regexp, recurs, decompress, gunzip, inflate, zlib, depth, nested, complexity
 
 **Superlinear parsing, matching, or evaluation**
-Small accepted input drives catastrophic regex backtracking, nested parsing, recursive validation, symbolic evaluation, graph traversal, template expansion, or adversarial sort/hash behavior. Derive accepted depth/cardinality and complexity, then demonstrate a bounded growth curve locally.
+Small accepted input drives catastrophic regex backtracking, nested parsing, recursive validation, symbolic evaluation, graph traversal, template expansion, or adversarial sort/hash behavior. Derive accepted depth/cardinality and complexity. Leave actual growth unverified.
 
 **Decompression and representation amplification**
 Compressed, sparse, nested, aliased, or encoded input expands far beyond the checked transfer or file size. Verify limits after every expansion and across parser stages, including archives, images, fonts, structured documents, and protocol compression tables.
@@ -115,20 +115,13 @@ Each exit path of a sandboxed run (normal, timeout, cancel, disconnect, crash, f
 Signals: fuel, wasm, guest, sandbox, deadline
 The limits set for submitted code: fuel or deadline, memory, table, stack, processes, descriptors, disk, and output. Every compilation tier and host call must be charged, limits must not reset on re-entry or retry, and a kernel-enforced per-run limit must back the engine's own accounting.
 
-**Metered-execution budget and revert blocking**
-Signals: gas, revert, payout, payable
-Loops, batch executors, and payout paths that run under a per-transaction execution budget: iteration over caller-grown collections must be bounded or paginated, a reverting recipient or item must not block the others (pull-based withdrawal or failure isolation), and sponsored fees must be metered per principal.
-
 ## Universal moves (apply across the above)
 
 - Build an input-to-resource table: earliest accepted size/cardinality, work before auth, downstream fan-out, persistence, shared pool, limit and cleanup owner, recovery.
 - Compare aggregate limits with per-object limits. Ten thousand valid one-byte items may evade a per-message cap while exhausting tenant-wide or process-wide state.
-- Validate only in an isolated fixture with strict CPU/memory/time limits and small growth points. Mock external and paid calls and stop once the missing bound or cancellation is observable.
 
 ## Validation rules (apply before reporting ANY finding here)
 
-1. Name untrusted input, requester work, service amplification or retained resource, shared blast radius, and recovery. Missing limits without concrete shared impact are hardening.
+1. Name untrusted input, requester work, service amplification or retained resource, shared blast radius, and recovery. Exclude missing limits without concrete shared impact.
 2. Confirm no source-visible upstream, parser, queue, tenant, or framework bound prevents the path. Unknown deployed controls require `needs_validation`.
-3. For superlinear behavior, establish the accepted complexity and bounded local growth. For leaks, show repeatable retention after cleanup should occur. For fatal paths, identify process/supervisor isolation.
-4. Prioritize by low requester work, unauthenticated reachability, cross-tenant scope, persistence, and poor recovery; do not validate with availability impact.
-5. Return `confirmed` only with safe local proof and meaningful shared effect. Return `needs_validation` with the exact upstream limit, topology, quota, or recovery observation an owner must check.
+3. Do not claim observed resource consumption or availability loss.

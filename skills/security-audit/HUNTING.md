@@ -2,22 +2,20 @@
 
 ### Phase 2: Run coverage-led hunting waves
 
-The parent assigns `planned` ledger units to `general` agents. Use enough focused hunters to cover the units without combining unrelated boundaries. One hunter may own closely related units in one subsystem; no unit may be silently unassigned because of an agent-count limit — a unit the budget cannot reach is explicitly `deferred` with reason `budget_cannot_reserve_critics_and_validation`.
+The parent assigns planned units to read-only reviewers within the current scope. Record any unassigned work as deferred.
 
-When a budget or profile caps hunter count, assign units in priority order and record the ordering rationale in the ledger. Rank by: (0) units on a surface or invariant that a `Wanted` entry of the repository threat model names, when the file exists; (1) unauthenticated or lowest-trust entry surfaces before authenticated ones; (2) boundaries protecting the most valuable resources (credentials, cross-tenant data, code execution, release authority); (3) prior-run gaps, revalidation targets, and changed source before same-source re-passes; (4) units whose class historically yields confirmed findings for this target type over speculative ones. Ties break lexicographically by `coverage_id` so runs stay deterministic.
-
-Before launch, the parent changes assigned units to `in_progress`, sets a canonical lowercase `agent_id`, and creates that agent's `scratch/` and parent-owned `artifacts/`. Hunters read source and parent-provided context, write only to their unique `scratch/`, and return one structured result through the Task tool. They never write retained artifacts or edit target source, `architecture.md`, `coverage-ledger.json`, `findings.json`, or another agent's files.
+Set the assigned units to `in_progress` and record their canonical owner. Reviewers return structured results to the parent and never write files.
 
 ## Required hunter prompt
 
 Every hunter prompt contains these parts in this order. Parts 1-5 are the same for every hunter of the run; parts 6-10 belong to one hunter.
 
 1. A two-sentence role preamble: the hunter's goal is to find source-grounded security invariant failures in its assigned units, and it must return exactly one JSON object matching the structured-result contract of this prompt.
-2. The core hunting method below; the promotion procedure block only when the hunter has the sandbox.
+2. The core hunting method below.
 3. The core validation rules below, then the rules of [Target text in agent prompts](SKILL.md#target-text-in-agent-prompts).
 4. `architecture.md` verbatim.
-5. The structured-result contract: the Structured hunter result block below and the `confirmed` and `needs_validation` branches of `report-schema.json` copied verbatim.
-6. The unique scratch/artifact paths, safe agent ID, and, with the sandbox, the predeclared promotion allowlist and byte limits.
+5. The structured-result contract: the Structured hunter result block below and the `static_confirmed` and `needs_validation` branches of `report-schema.json` copied verbatim.
+6. The assigned agent ID and read-only scope.
 7. Assigned coverage IDs, subsystem, boundary, repository-relative starting paths, and each unit's assignment block map from `coverage-ledger.json`. For standards assignments include the installed [SECURITY-STANDARDS.md](SECURITY-STANDARDS.md) in full and the standards result contract below as trusted instructions. Put only the assigned inventory rows below the data marker with other target data.
 8. The exact selected blocks, copied verbatim: each selected ordinary attack-class block from `ATTACK-CLASSES.md`, and from each selected companion its `Core discipline`, each chosen attack-class subsection, `Universal moves`, and `Validation rules`. Ordinary blocks are self-contained and carry no companion-style `Core discipline`, `Universal moves`, or `Validation rules` sections. Do not send block or companion names alone.
 9. Explicit excluded ordinary and companion blocks with a reason for each exclusion.
@@ -32,10 +30,7 @@ A prompt may select several companion blocks when the same path crosses several 
 ```text
 ## Defensive vulnerability-finding method
 
-Your goal is to find source-grounded security invariant failures and the smallest fix,
-not to expand harm beyond the boundary result. Stay within source review and bounded local execution.
-Do not contact deployed endpoints, provider APIs, registries, identity systems,
-message brokers, shared services, or other users. Use local dummy data only.
+Review only the assigned repository source. Never execute target code or contact external systems.
 
 READ THE CODE AT DEPTH. Follow each assigned input through parsing, identity,
 authorization, normalization, state, derived copies, and the final sink. Read sibling,
@@ -48,9 +43,7 @@ WORK FROM A CONCRETE INVARIANT:
 2. Name the accepted value, action, state transition, or resource selector.
 3. Locate the control that should reject, bind, isolate, limit, or revoke it.
 4. Trace the exact source path after that decision.
-5. Stop at the smallest affected dummy record, wrong return value, process-integrity
-   effect, or locally observable shared-resource effect.
-6. State a source-level change and regression case that enforce the invariant.
+5. Report only the effect supported by the source, with any unresolved facts.
 
 DEPTH BOUND: trace only paths that can reach your assigned boundary or whose
 guarantees that boundary relies on. Stop a line of investigation as soon as the
@@ -58,7 +51,7 @@ invariant is settled either way, and record the result in your structured output
 a covered, candidate, or blocked disposition, or an `uncovered` entry — instead of
 continuing to search.
 
-TEST SAD PATHS AND DISAGREEMENTS. Check absent, empty, zero, negative, maximum,
+READ ERROR PATHS AND DISAGREEMENTS. Check absent, empty, zero, negative, maximum,
 over-limit, duplicate, mixed encoding, stale, revoked, reordered, concurrent,
 partially migrated, failed dependency, and rollback state only where the interface
 accepts them. Compare canonicalization and units at every parser or policy handoff.
@@ -71,37 +64,8 @@ Consolidate the same root cause, but establish each variant's conditions and imp
 independently. Do not investigate peer-owned units. Return a variant with no current
 coverage unit as `uncovered`.
 
-USE THE NARROWEST LOCAL CHECK THAT SETTLES THE CLAIM. Target-controlled builds,
-tests, processes, browsers, emulators, fuzzers, and fixture processing may run only
-inside the parent-approved OS-enforced sandbox. It must disable external networking,
-start from an empty allowlisted environment, expose target and tools read-only, permit
-writes only to your scratch directory, and apply low CPU, memory, process, file-size,
-disk, and wall-clock limits. Isolated loopback is allowed only for a local fixture.
-If any control is unavailable, do not execute: return needs_validation with that exact
-blocker. Prefer an existing unit test, minimal function harness, dummy-tenant service
-call, small malformed fixture, deterministic race schedule, or locally rendered policy.
-Do not install or fetch tools.
-
-Record the exact input, command, limits, and minimum result. For the environment,
-record only allowlisted variable names and safe non-secret values needed to reproduce
-the check. Never capture the ambient environment, inherited variables, credentials,
-authentication state, or unrelated host paths. The target-controlled process writes
-only in scratch. After the sandbox and all its processes terminate, only trusted
-parent-side code may promote predeclared scratch-relative files, following the
-promotion procedure block of this prompt. You and target code never
-write retained artifacts. If promotion is unavailable or fails for decisive evidence,
-return needs_validation with the exact promotion blocker.
-Never stress availability, invoke a live target, use a real credential, publish an
-artifact, or continue past the minimum observed effect.
-
-A deployment, browser, provider, broker, OS, proxy, package, secret, or identity fact
-outside source is not proof either way. If one such fact is decisive, return a
-needs_validation record with the exact missing observation and safe owner-observed check.
+If a conclusion depends on a missing fact, name it and return needs_validation.
 ```
-
-#### Promotion procedure
-
-The block is in [SKILL.md](SKILL.md#promotion-procedure). Copy it verbatim into the prompt of each hunter that has the sandbox.
 
 #### Core validation rules — include in every hunter prompt
 
@@ -110,45 +74,32 @@ The block is in [SKILL.md](SKILL.md#promotion-procedure). Copy it verbatim into 
 
 1. A candidate needs a complete repository-relative source trace and evidence for the
    claimed root cause, including the strongest source-visible control.
-2. A proposed confirmed record needs a bounded local observed result, meaningful impact
-   across a stated boundary, complete conditions, and no visible preventing layer.
+2. A proposed static_confirmed record requires the complete source path, conditions and impact with no unresolved dependency on runtime behavior.
 3. Do not strengthen a crash into code execution, ordinary work into shared availability,
    or a same-principal action into privilege gain.
-4. If a required fact is not source-visible or locally observable, use
-   needs_validation. Name exact blockers; do not give it severity or speculative completion.
-5. A missing best practice with no affected principal/resource is excluded or hardening,
-   not a finding. A candidate disproved by source is not needs_validation.
+4. If any decisive fact is not established by repository source, return
+   needs_validation with the exact blocker and no severity.
+5. Exclude generic best-practice comments. Enterprise deviations are recorded separately.
+   A candidate disproved by source is not needs_validation.
 6. Use the same source-derived fingerprint for the same root cause in every state.
    It must match `^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$` and must not include a line,
    wave, agent, severity, or verdict.
 7. Return an empty candidate array when nothing survives these gates.
 ```
 
-## Local validation boundaries
-
-Local execution is for confirmation, not impact expansion:
-
-- **Allowed only in the required OS sandbox:** offline builds with present dependencies; isolated-loopback processes using dummy state; unit and integration tests; small fixture processing; sanitizers; bounded fuzz/regression tests; deterministic concurrency checks; local browser/emulator tests with dummy accounts; rendered manifests and policy evaluation with dummy identities; mocked external or paid calls.
-- **Disallowed:** live or deployed traffic; requests to services not started for this isolated check; network dependency installation; real accounts or credentials; production data; shared queues, cloud resources, runners, registries, signing or release services; publishing; stress, saturation, or cost generation; any work after the minimum dummy-data boundary result.
-
-The sandbox starts with an empty environment, gives target code no external network or host writable path, and enforces explicit low resource and time limits for every check, not only checks expected to be expensive. Size limits belong to the runtime: a per-file or scratch cap below what a runtime writes while starting up stops every check before target code runs, so set them per runtime instead of one global constant. If a process dies within its first second under a limit, raise that one limit once to a known-good value and re-run the same minimal check before concluding anything about the target, and record the limit actually used. Scratch output remains target-controlled after exit. Promote it only with the no-follow, path-confined, regular-file, bounded-size host procedure in `SKILL.md`. Missing any sandbox or promotion capability does not erase a source-grounded candidate; represent the exact blocker in `needs_validation`.
-
-## Prompt layout
-
-Give the promotion procedure and the sandbox rules only to an agent that has the sandbox. Give peer-owned units as their paths and attack class, not their full records. Copy the schema branches verbatim: a measured run with the schema as a path cost more, because each agent read the file, and the prompt size is a small part of the cost of an agent; its tool calls are the large part.
 
 ## Standards result contract
 
 Use the same source read for both tasks. For each assigned range, read every line, including comments and configuration. Read surrounding definitions as needed to establish context. Evaluate all ten rules individually even without a vulnerability candidate. Do not use an assumption, missing keyword, deployment constraint or lack of harm to close a check. Return only data categories, safe locations and redacted reasoning. Never request or reproduce original values.
 
-Return a `standards` array in the existing response. Each element repeats its planned `path`, `sha256`, `start` and `end`, plus `agent_id` and a `checks` object keyed by all ten IDs. No assignment means `standards: []`. A standards-only assignment leaves `units`, `candidates`, `hardening` and `uncovered` empty. The following fragment illustrates one check, not a complete row.
+Return a `standards` array in the existing response. Each element repeats its planned `path`, `sha256`, `start` and `end`, plus `agent_id` and a `checks` object keyed by all ten IDs. No assignment means `standards: []`. A standards-only assignment leaves `units`, `candidates`, and `uncovered` empty. The following fragment illustrates one check, not a complete row.
 
 ```json
 {
   "SC-ORG-04": {
     "status": "fail",
     "basis": "生效配置明确指定 IPv4 全零监听地址",
-    "deviations": [{"line": 12, "fact": "监听配置为全零绑定", "fix": "改为明确的业务监听地址"}],
+    "deviations": [{"line": 12, "fact": "监听配置为全零绑定"}],
     "missing": []
   }
 }
@@ -173,9 +124,9 @@ Return exactly one JSON object, with no surrounding prose:
           "agent_id": "canonical owner of this check",
           "reviewed_paths": ["repo/relative/path owned by this check"],
           "invariant": "specific control checked for this unit",
-          "method": "source|local",
-          "result": "what source or the bounded check established",
-          "artifact": "agents/<agent-id>/artifacts/file for local, null for source"
+          "method": "source",
+          "result": "what source established",
+          "artifact": null
         }
       ],
       "candidate_fingerprints": [],
@@ -184,7 +135,6 @@ Return exactly one JSON object, with no surrounding prose:
   ],
   "standards": [],
   "candidates": [],
-  "hardening": ["concrete non-finding note"],
   "uncovered": [
     {
       "surface": "...",
@@ -200,22 +150,22 @@ Return exactly one JSON object, with no surrounding prose:
 
 Each `candidates` entry is schema-shaped except that it uses `proposed_verdict` in place of `verdict`:
 
-- `proposed_verdict: "confirmed"`: include every field required by the `confirmed` branch of `report-schema.json` other than `verdict`: `fingerprint`, title, description, `root_cause`, `intended_behavior`, ordered `trace`, `evidence`, `conditions`, target-neutral `execution`, `remediation`, `severity`, and `confidence`. The execution instructions describe only the bounded local check already performed. `payloads` holds the minimum test input, fixture, or native invocation. `observed_result` records actual local output. Overall severity must not exceed observed impact.
-- `proposed_verdict: "needs_validation"`: include every field required by that schema branch other than `verdict`: `fingerprint`, title, description, `claimed_root_cause`, ordered `trace`, `evidence`, nonempty `blockers`, and `validation_plan` with at least one applicable `local` or `deployment` step. Do not invent an inapplicable context. Do not include severity, execution, remediation, reason, or a confirmed `root_cause`. `deployment` is an owner-observed check, not a request to probe a live target.
+- `proposed_verdict: "static_confirmed"` requires a complete source trace, evidence, root cause, intended behavior, conditions, severity and confidence. Do not include execution details or recommendations.
+- `proposed_verdict: "needs_validation"` requires the claimed root cause, trace, evidence and nonempty blockers. Never assign severity.
 
-Every assigned coverage ID appears exactly once in `units`. A `covered` unit needs an owner, nonempty `reviewed_paths` and `checks`, no unresolved fact, and no candidate. A `candidate` unit has the same owned evidence and is the only state that carries linked fingerprints. A `blocked` unit is an owned partial review with nonempty paths, checks, and unresolved facts but no fingerprint. All source paths are repository-relative, never absolute or traversal paths. A trace with several entries begins at `entrypoint`, ends at `sink`, and labels intermediate steps `propagation`. Every check has its own canonical lowercase `agent_id` and nonempty `reviewed_paths`; the unit-level list is exactly the union of those owned paths. A `source` check uses `artifact: null`. A `local` check uses one successfully parent-promoted regular file beneath `agents/<check.agent_id>/artifacts/`; this permits a verifier to add independently owned evidence without taking ownership from the hunter. Never link scratch, an output-root file, or another check owner's artifact.
+Every assigned coverage ID appears exactly once in `units`. A `covered` unit needs an owner, nonempty `reviewed_paths` and `checks`, no unresolved fact, and no candidate. A `candidate` unit has the same owned evidence and is the only state that carries linked fingerprints. A `blocked` unit is an owned partial review with nonempty paths, checks, and unresolved facts but no fingerprint. All source paths are repository-relative, never absolute or traversal paths. A trace with several entries begins at `entrypoint`, ends at `sink`, and labels intermediate steps `propagation`. Every check has its own canonical lowercase `agent_id` and nonempty `reviewed_paths`; the unit-level list is exactly the union of those owned paths. All checks use `method: "source"` and `artifact: null`.
 
 ## Parent consolidation and ledger update
 
-Match each returned standards row to its assigned owner, file hash and range. Reject extra, mismatched or duplicate responses and retain missing work as pending. Merge only checked, redacted data into the corresponding JSONL rows. Never infer standards completion from `units`, `hardening` or `candidates`. Keep deviations outside those fields.
+Match each returned standards row to its assigned owner, file hash and range. Reject extra, mismatched or duplicate responses and retain missing work as pending. Merge only checked, redacted data into the corresponding JSONL rows. Never infer standards completion from `units` or `candidates`. Keep deviations outside those fields.
 
-The parent validates each unit result, maps it to exactly one assigned `coverage_id`, and updates only that ledger unit. Reject duplicate or absent IDs, unsafe unit or check agent IDs, source checks with artifacts, and local artifacts that trusted parent-side code did not promote into the check owner's artifacts subtree. Copy the unit's `reviewed_paths`, its `checks` into the unit's `local_checks`, linked artifact paths, candidate fingerprints, and unresolved facts into the ledger. Retain each hunter's `hardening` list in a parent bookkeeping field on the relevant units (outside the semantic fields) so Phase 6 can report it. Before validation, add each optional key that the result leaves out with its empty value (`null` for `artifact` of a `source` check, `[]` for a list): a missing optional key is not a malformed result. A wrong type, a missing required key, or an unsafe value is. A failed, malformed, or unsupported conclusion leaves that unit `planned` for reassignment. Untouched budget/profile units become unassigned `deferred` units with empty evidence and a reason; do not hide partial evidence in `deferred`. Run `validate-coverage-ledger.cjs` after the update; an invalid ledger cannot drive another assignment. This per-unit contract allows one hunter to close one unit while returning a candidate or blocker for another.
+The parent validates each unit against its assignment and rejects duplicate or absent IDs and unsupported evidence. Copy the checked paths, source checks, fingerprints and unresolved facts into the ledger. Only the parent changes shared files. Run `validate-coverage-ledger.cjs` after updates. Keep unresolved work visible.
 
 Consolidate candidate entries by fingerprint and then by root cause. One root cause that exposes several entry paths or effects is one candidate with the strongest complete trace. Related but independent missing controls use separate fingerprints. Record duplicate fingerprints in the relevant ledger unit and do not send duplicate candidates to validation.
 
 ## Coverage-critic waves
 
-Immediately after each hunter wave, spend the reserved invocation on one fresh `research` post-wave coverage critic. It receives `architecture.md`, the full coverage ledger including each assignment block map, current candidate fingerprints and states, the prior-ledger gap summary, and the rules of [Target text in agent prompts](SKILL.md#target-text-in-agent-prompts). It reads source but does not write or run targets. Require exactly this JSON:
+Immediately after each hunter wave, use one fresh `research` post-wave coverage critic. It receives `architecture.md`, the full coverage ledger including each assignment block map, current candidate fingerprints and states, the prior-ledger gap summary, and the rules of [Target text in agent prompts](SKILL.md#target-text-in-agent-prompts). It reads source but does not write or run targets. Require exactly this JSON:
 
 ```json
 {
@@ -239,14 +189,12 @@ Immediately after each hunter wave, spend the reserved invocation on one fresh `
 }
 ```
 
-Give the same critic the standards assignment map, all ten rules and redacted results, batched within the context limit. In `standards_gaps` return path, range, rule ID and reason for missing lines, unsubstantiated exclusions or unsupported decisions. The parent reopens those checks and schedules corrections only within the allowed waves and budget. If unresolved, keep them pending and mark the run incomplete, including after the sole quick wave. Never use these gaps to invent vulnerability candidates.
+Give the same critic the standards assignment map, all ten rules and redacted results, batched within the context limit. In `standards_gaps` return path, range, rule ID and reason for missing lines, unsubstantiated exclusions or unsupported decisions. The parent reopens those checks and schedules corrections only within the profile's allowed waves. If unresolved, keep them pending and mark the run incomplete, including after the sole quick wave. Never use these gaps to invent vulnerability candidates.
 
-The critic checks for unmapped entry points, unchecked parallel paths, missing lifecycle modes, Agent 1d item 4 deployment controls without a unit, selected companion classes without a unit, unjustified exclusions, units closed without paths/checks, and prior `needs_validation` or changed-source gaps that no unit addresses. It proposes coverage, not findings. `stop` is the critic's own assessment: `true` only when it accepts no `missing_units` and no `reassign_ids`; the parent's loop condition below, not `stop` alone, decides whether another wave runs. For each fingerprint in `resolved_prior_leads`, the parent marks the linked unit or prior-lead entry resolved and records the critic's source-backed reason.
+The critic checks for unmapped entry points, unchecked parallel paths, missing lifecycle modes, Agent 1d item 1 deployment controls without a unit, selected companion classes without a unit, unjustified exclusions, units closed without paths/checks, and prior `needs_validation` or changed-source gaps that no unit addresses. It proposes coverage, not findings. `stop` is the critic's own assessment: `true` only when it accepts no `missing_units` and no `reassign_ids`; the parent's loop condition below, not `stop` alone, decides whether another wave runs. For each fingerprint in `resolved_prior_leads`, the parent marks the linked unit or prior-lead entry resolved and records the critic's source-backed reason.
 
-The parent rejects proposed units outside the review scope or source/local boundary, derives canonical IDs for accepted units, and deduplicates them against current units. A prior same-source completed unit may supply evidence; prior `deferred`, `blocked`, `out_of_scope`, or changed-source units become current work and never suppress an accepted unit. Fail rather than merge a canonical ID collision. For each legitimate `reassign_id` with live `blocked`, `covered`, or `candidate` evidence, append that exact terminal record to the unit's `attempts` with the critic's source-backed `reassignment_reason`. Preserve its owner, checks, artifacts, fingerprints, and unresolved facts in that archive. Increment the live `wave`; the next hunter must be a fresh owner and receives an `in_progress` unit with empty live evidence. The hunter's terminal result writes only its new evidence into the live fields. Never copy an archived owner's checks or artifacts into the new live attempt. Sort IDs and validate the ledger before another assignment. In `standard` and `deep`, when the post-wave critic reports no accepted `missing_units` or legitimate `reassign_ids` and no `planned` units remain, spend the separately reserved invocation on a distinct final-clean critic. Complete coverage only when that critic also returns no accepted work. If it finds work, queue it and repeat the wave, post-wave critic, and final-clean process. If time or resources force an early stop, mark every untouched unit `deferred`, preserve the critic's reason, and disclose the gap in the report. Never use a silent wave or agent cap as evidence of complete coverage.
+The parent rejects proposed units outside the review scope or source-only boundary, derives canonical IDs for accepted units, and deduplicates them against current units. A prior same-source completed unit may supply evidence; prior `deferred`, `blocked`, `out_of_scope`, or changed-source units become current work and never suppress an accepted unit. Fail rather than merge a canonical ID collision. For each legitimate `reassign_id` with live `blocked`, `covered`, or `candidate` evidence, append that exact terminal record to the unit's `attempts` with the critic's source-backed `reassignment_reason`. Preserve its owner, checks, fingerprints, and unresolved facts in that archive. Increment the live `wave`; the next hunter must be a fresh owner and receives an `in_progress` unit with empty live evidence. The hunter's terminal result writes only its new evidence into the live fields. Never copy an archived owner's checks into the new live attempt. Sort IDs and validate the ledger before another assignment. In `standard` and `deep`, when the post-wave critic reports no accepted `missing_units` or legitimate `reassign_ids` and no `planned` units remain, use a distinct final-clean critic. Complete coverage only when that critic also returns no accepted work. If it finds work, queue it and repeat the wave, post-wave critic, and final-clean process. If time or resources force an early stop, mark every untouched unit `deferred`, preserve the critic's reason, and disclose the gap in the report. Never use a silent wave or agent cap as evidence of complete coverage.
 
 The run profile bounds this loop. A `quick` run has exactly one hunter wave followed by exactly one final critic pass. Add each accepted `missing_unit` to the current ledger and mark it `deferred` with reason `quick_profile_final_critic`. For each legitimate evidence-bearing `reassign_id`, archive the live terminal state in `attempts`, increment `wave`, and set the live state to unassigned `deferred` with empty evidence and reason `quick_profile_final_critic`. Do not launch a second hunter wave or another critic. In a scoped run, the critic still reports out-of-scope gaps it notices, but the parent records them as `out_of_scope` with the critic's reason instead of assigning them. The early-stop rule above is the same mechanism: `quick` is a pre-declared early stop, not evidence of complete coverage.
 
-Without a budget, `standard` and `deep` loops can run for many waves with one or two units each. Stop the loop when two post-wave critics in a row accept only units whose attack class and boundary an existing covered unit already holds (a narrower path of a covered class), and no `reassign_ids`. Record the stop as `critic_converged` with the last two critic results; it counts as the clean pass. Before the third wave, tell the user the waves so far and the units that each added, and ask whether to continue to a clean pass.
-
-A budget bounds it the same way. Before assigning each wave, compare remaining budget against its hunter count, the validation reserve, the immediate post-wave critic, and the retained final-clean critic (`quick` reserves only its single final post-wave critic). Shrink the hunter wave to fit, taking units in priority order. If those mandatory reserves do not fit, launch no hunter from that wave and mark its planned units `deferred` with reason `budget_cannot_reserve_critics_and_validation`. Critic-proposed units enter the same ranked queue rather than extending the budget. If surviving candidates exceed the validation reserve, follow the incomplete-run rule in `SKILL.md`: stop hunting, validate in fingerprint order, retain unvalidated units as unresolved candidates, and never present them as findings.
+The `standard` and `deep` loops can run for many waves with one or two units each. Stop the loop when two post-wave critics in a row accept only units whose attack class and boundary an existing covered unit already holds (a narrower path of a covered class), and no `reassign_ids`. Record the stop as `critic_converged` with the last two critic results; it counts as the clean pass. Report progress and remaining gaps after each wave.

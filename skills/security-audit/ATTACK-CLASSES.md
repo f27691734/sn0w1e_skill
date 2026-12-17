@@ -2,29 +2,19 @@
 
 #### Attack classes — choose and split based on Phase 1
 
-Select attack classes relevant to the application type. Not every class applies to every codebase. The list below is a starting point; add application-specific classes from Phase 1 and split large codebases per subsystem. Frame work as finding, validating, fixing, and prioritizing vulnerabilities. Keep validation to source review and bounded local fixtures; do not develop payload chains, test availability on live services, or take action in shared environments.
+Use only the applicable groups and five companion documents listed here. Keep all review within the target repository. Wildcard review stays within this scope. Do not restore retired domains from prior reports, language hints or generic checks.
 
-Use `confirmed` only when source evidence and bounded validation establish the full boundary and meaningful result. Use `needs_validation` when a specific deployment, provider, platform, identity, or runtime fact is unavailable; state the missing fact and the safe owner-observed or local check that resolves it.
+Use the static verdicts in [VALIDATION-AND-REPORTING.md](VALIDATION-AND-REPORTING.md). Do not execute target code or contact external services.
 
-> **Native / binary / kernel targets** (C/C++/Rust-unsafe, kernel modules, parsers and decoders, FFI, concurrent runtimes, binary loaders, JITs, firmware): use the memory-safety, integer/ABI, concurrency, binary-loader, and privileged-interface classes in [MEMORY-SAFETY-AND-BINARY.md](MEMORY-SAFETY-AND-BINARY.md).
->
-> **AI / LLM / agent targets** (chatbots, RAG, persistent memory, tool-calling agents, MCP servers/clients, prompt assembly, or model-controlled actions): use the context, memory-poisoning, action-binding, tool-schema, MCP-identity, and output classes in [AI-AND-LLM.md](AI-AND-LLM.md).
+> **Native / binary / kernel targets** (C/C++/Rust-unsafe, kernel modules, parsers and decoders, FFI, concurrent runtimes, binary loaders, JITs): use the memory-safety, integer/ABI, concurrency, binary-loader, and privileged-interface classes in [MEMORY-SAFETY-AND-BINARY.md](MEMORY-SAFETY-AND-BINARY.md).
 >
 > **HTTP, web, and identity targets** (ordinary web apps, APIs, reverse proxies, CDNs, gateways, custom HTTP parsers, sessions, CSRF, JWT, OAuth/OIDC, SAML, MFA, passkeys, account recovery/linking, API keys, or mTLS): use [WEB-PROTOCOL-AND-AUTH.md](WEB-PROTOCOL-AND-AUTH.md).
->
-> **Client-side and browser targets** (SPAs, browser extensions, embedded webviews, service workers, browser storage, cross-window messaging, CORS, WebSockets, or DOM rendering): use [CLIENT-SIDE.md](CLIENT-SIDE.md).
->
-> **Supply-chain and release targets** (dependency resolution, generated inputs, CI, release/signing/promotion, updates, plugins, or extensions): use [SUPPLY-CHAIN-AND-RELEASE.md](SUPPLY-CHAIN-AND-RELEASE.md).
 >
 > **Cloud and deployment targets** (IAM, infrastructure as code, containers/Kubernetes, service mesh, serverless/edge, ingress, provider events, or runtime configuration): use [CLOUD-AND-DEPLOYMENT.md](CLOUD-AND-DEPLOYMENT.md).
 >
 > **Protocol, RPC, and messaging targets** (gRPC, GraphQL transports, Protobuf/Cap'n Proto/Thrift, custom protocols, queues, brokers, pub/sub, webhooks, or streaming RPC): use [PROTOCOLS-RPC-AND-MESSAGING.md](PROTOCOLS-RPC-AND-MESSAGING.md).
 >
 > **Resource-exhaustion and availability targets** (untrusted work can consume shared CPU, memory, disk, connections, workers, queues, quotas, or operator-owned spend): use [RESOURCE-EXHAUSTION-AND-AVAILABILITY.md](RESOURCE-EXHAUSTION-AND-AVAILABILITY.md).
->
-> **Data-isolation and lifecycle targets** (multi-tenant stores, caches/search, object links, analytics, export/backup, migration, deletion, retention, or restore): use [DATA-ISOLATION-AND-LIFECYCLE.md](DATA-ISOLATION-AND-LIFECYCLE.md).
->
-> **Desktop, mobile, and local-IPC targets** (native apps, deep links, webview bridges, exported components, privileged helpers, local daemons, Unix sockets/XPC/Binder/D-Bus): use [DESKTOP-MOBILE-AND-LOCAL-IPC.md](DESKTOP-MOBILE-AND-LOCAL-IPC.md).
 
 **Injection** (subagent_type: `general`)
 Trace untrusted input from entry point to dangerous sink. What counts as a "dangerous sink" depends on the application:
@@ -32,7 +22,6 @@ Trace untrusted input from entry point to dangerous sink. What counts as a "dang
 - Libraries: any function that processes caller-supplied data without validation — buffer operations, parsers, format strings
 - CLI tools: shell command construction, file path handling, environment variable interpolation
 - Services: query construction, message serialization, log injection, LDAP/XPATH queries
-- Client-side (browser/JS): DOM XSS, prototype pollution, `postMessage`/origin trust, and other browser-side classes — covered by the [CLIENT-SIDE.md](CLIENT-SIDE.md) companion blocks when selected
 
 Do not stop at the obvious direct paths. Look for indirect injection: data stored safely, then retrieved and used in a dangerous context by different code. Look for injection through field names, keys, headers, and metadata — not just values. Look for injection into secondary systems (logs, caches, search indexes, analytics).
 
@@ -195,14 +184,6 @@ An absent control is a finding only with a concrete boundary: name the caller wh
 - **File creation permissions and placement**: Each call that creates, copies, restores, or backs up a sensitive file: the restrictive mode and owner must be set at creation, not after. Inherited ACLs and preserved modes are reset, and backups, editor files, and exports are never placed under a served or shared root.
   Signals: chmod, umask, mkstemp, o_creat, backup, permission
 
-**More to check: Firmware and devices** (subagent_type: `general`)
-- **Debug and manufacturing capability in production builds**: Debug-port, serial-console, and manufacturing-command configuration in production builds: each capability must be disabled or require device-bound authorization per operation, and must be gated on a lifecycle state that no boot mode, strap, or maintenance command can move back.
-  Signals: jtag, uart, swd, manufactur, fuse, debug
-- **Secret-independent and fault-tolerant security decisions**: Verification and secret-handling routines in boot, authentication, and cryptographic code: branches, table indexes, and loop lengths must not depend on secrets; pass/fail results must default to failure, use non-trivial encoded values, and be checked more than once before a security transition.
-  Signals: memcmp, constant_time, glitch, fault, boot
-- **Presence and interlock inputs**: Handlers that reset, recover, unlock, override an interlock, or enable an actuator: presence and interlock inputs must come from signals that software and the command channel cannot write, must be fresh for that one action, and must select the denied or safe state when lost or stale.
-  Signals: interlock, presence, actuator, button, unlock
-
 **More to check: Interpreters and injection** (subagent_type: `general`)
 - **Option injection in argument vectors**: Process calls that place request, file, or stored values in an argument array: a value must not be read as an option, subcommand, or response file. Require an end-of-options marker, a fixed option set, and validated positionals. An argument array without these is not a control.
   Signals: exec, spawn, subprocess, argv, child_process
@@ -253,20 +234,6 @@ An absent control is a finding only with a concrete boundary: name the caller wh
 - **Restricted interpreter object graph**: Every object, callback, error value, and module loader that a host passes into a restricted script realm: none may lead to host constructors, prototypes, reflection, or native bindings; modules must resolve from an explicit map; and an OS-level boundary must confine the interpreter process itself.
   Signals: vm, sandbox, realm, isolate, quickjs
 
-**More to check: Smart contracts and consensus** (subagent_type: `general`)
-- **Signed-digest domain binding and signer counting**: Every digest that a signature verifier rebuilds: it must bind chain, verifying contract, action, signer-scoped nonce, and expiry in an unambiguous encoding; the nonce must be consumed atomically; malleable signature forms must be rejected; threshold checks must count each validated, current signer once.
-  Signals: ecrecover, eip712, nonce, permit, signature, threshold
-- **Rounding direction and ledger conservation**: Share, fee, reward, and exchange-rate code: it must multiply before dividing, convert decimal scales explicitly, round against the caller on entry and exit, credit the measured balance change and not the requested amount, and price shares from internally tracked totals that direct donations cannot move.
-  Signals: shares, decimals, round, total_assets, mul_div
-- **Contract caller checks and initializer closure**: Each state-changing contract function, fallback, batch path, and module hook: authorization must check the immediate caller, never the transaction originator, before any mutation; initializers must run atomically with deployment, be disabled on implementation contracts, and sit behind a monotonic version guard.
-  Signals: only_owner, onlyowner, initializer, upgradeable, payable
-- **Commit before external call; check call result**: Every external call, value transfer, and token hook in contract code: state must be committed before the call, or one lock must cover every entry point and pricing view that shares the state; every call result must be checked, and a failure must revert the dependent accounting.
-  Signals: reentran, non_reentrant, safe_transfer, external_call
-- **Participant-movable price, power, entropy, and order**: Inputs to a value-bearing decision that a participant can move within one transaction or block: prices need freshness, round-completeness, decimal, and deviation checks; voting power needs an earlier snapshot; entropy must not come from block fields; swaps and claims need a caller-set minimum outcome and deadline.
-  Signals: oracle, price, twap, slippage, deadline, votes
-- **Upgrade layout, delegated target, and address code identity**: Proxy upgrades, delegated-execution targets, and trusted addresses: a target must come from a fixed authorized set and never from input; a new implementation must keep storage slot order and namespaces; trust in a predicted or deployed address must bind deployer, salt, and code hash, not code size.
-  Signals: delegatecall, implementation, create2, extcodesize, storage_slot, proxy
-
 **Wildcard** (subagent_type: `general`)
 You are not given a category. Find vulnerabilities outside the standard classes already assigned.
 
@@ -295,7 +262,6 @@ Other agents hunt subtle bugs. This agent checks the basic exposures that are ea
 - Is there a `/debug`, `/admin`, `/test`, `/status`, `/health`, `/metrics`, `/env`, `/.env`, `/config` endpoint that is unprotected?
 - Are there any `.env`, `.env.local`, `credentials.json`, `*.pem`, `*.key` files checked into the repo?
 - Does the `.gitignore` actually cover secrets, uploads, and local config?
-- Are dependencies pinned? Are there known CVEs in the dependency tree? (check lockfiles)
 - Are there any `eval()`, `exec()`, `child_process`, `Function()`, `vm.runInContext`, `import()` with dynamic input?
 - Are CORS headers set to `*` or overly permissive? Is `Access-Control-Allow-Credentials` combined with a wildcard origin?
 - Are cookies missing `HttpOnly`, `Secure`, or `SameSite` attributes?

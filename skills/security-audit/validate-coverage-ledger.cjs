@@ -924,6 +924,11 @@ function crossChecks(ledger, opts) {
     const refs = [unit.ordinary_attack_class_block, ...(unit.selected_companion_blocks || []), ...(unit.excluded_blocks || []).map((e) => e && e.block)];
     for (const ref of refs) if (typeof ref === "string" && !blockExists(ref)) errors.push(`${base}: block ${safeQuote(ref)} is not a heading or a bold class name in the skill files`);
     if (opts.repo) {
+      for (const record of [unit, ...(unit.attempts || [])]) {
+        if (record?.local_checks?.some(check => check?.method !== "source" || check.artifact !== null)) {
+          errors.push(`${base}: audit checks must use source evidence only`);
+        }
+      }
       for (const rel of [...(unit.starting_paths || []), ...(unit.reviewed_paths || [])]) {
         if (typeof rel === "string" && !exists(rel.replace(/:\d+(-\d+)?$/, ""))) errors.push(`${base}: path ${safeQuote(rel)} is not in the checkout`);
       }

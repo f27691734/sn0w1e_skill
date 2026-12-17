@@ -128,7 +128,7 @@ test("deviations survive unresolved facts and zero findings, with independent re
   const block = rows[1];
   block.checks["SC-ORG-08"] = {
     status: "fail", basis: "TLS 1.2 CBC exception leaves 3DES prohibited",
-    deviations: [{ line: 1, fact: "TLS allows 3DES", fix: "remove the suite" }],
+    deviations: [{ line: 1, fact: "TLS allows 3DES" }],
     missing: ["Separate non-protocol 3DES key distinctness is unknown"],
   };
   block.checks["SC-ORG-09"] = {
@@ -147,6 +147,9 @@ test("deviations survive unresolved facts and zero findings, with independent re
   check.status = "pass";
   assert.equal(h.validate(rows).status, 1);
   check.status = "fail";
+  check.deviations[0].fix = "obsolete field";
+  assert.equal(h.validate(rows).status, 1);
+  delete check.deviations[0].fix;
   check.deviations[0].line = 3;
   assert.equal(h.validate(rows).status, 1);
 });
