@@ -938,6 +938,7 @@ function run(argv) {
 }
 
 module.exports = {
+  run,
   LIMITS,
   PATH_FORBIDDEN_CHARACTER,
   UNSAFE_DIAGNOSTIC_CHARACTER,
