@@ -189,3 +189,260 @@ test("all ten policy sections have decision guidance and preserve narrow excepti
     assert.ok(crypto.includes(phrase), phrase);
   }
 });
+
+function summary(result) {
+  const line = result.stdout.split("\n").find(s => s.startsWith("Standards coverage: "));
+  assert.ok(line, result.stderr);
+  return JSON.parse(line.slice("Standards coverage: ".length));
+}
+
+test("coverage counts a required independent review once per range and only credits effective lines after it", t => {
+  const h = fixture(t, { "a.txt": "text\n".repeat(401), "b.txt": "last" });
+  const rows = answer(h.plan());
+  const block = rows[1];
+  for (const rule of rules.slice(0, 2)) {
+    block.checks[rule] = { status: "uncertain", basis: "缺少配置来源", deviations: [], missing: ["配置来源"] };
+  }
+  const unreviewed = h.validate(rows);
+  assert.equal(unreviewed.status, 1);
+  const partial = summary(unreviewed);
+  assert.equal(partial.read_lines, 402);
+  assert.equal(partial.completed_checks, 30);
+  assert.equal(partial.required_reviews, 1);
+  assert.equal(partial.completed_reviews, 0);
+  assert.equal(partial.completed_lines, 2);
+  assert.equal(partial.completed_files, 1);
+  assert.equal(partial.missing_facts, 2);
+  assert.deepEqual(partial.percent, { read: 100, decisions: 100, reviews: 0, effective: 0.49 });
+  block.verified_by = "other";
+  const final = summary(h.validate(rows));
+  assert.equal(final.completed_files, 2);
+  assert.equal(final.completed_reviews, 1);
+  assert.equal(final.percent.effective, 100);
+  delete rows[2].checks[rules[0]];
+  const unfinished = summary(h.validate(rows));
+  assert.equal(unfinished.completed_files, 1);
+  assert.equal(unfinished.completed_lines, 401);
+  assert.equal(unfinished.completed_checks, 29);
+  assert.equal(unfinished.percent.decisions, 96.66);
+});
+
+test("zero denominators and unknown inventory never produce effective 100%", t => {
+  const h = fixture(t, { "text": "line", "unknown": Buffer.from([0xff]) });
+  const totals = summary(h.validate(answer(h.plan())));
+  assert.equal(totals.percent.reviews, null);
+  assert.equal(totals.percent.effective, null);
+  assert.equal(totals.inventory_gaps, 1);
+  const empty = fixture(t, { empty: "" });
+  assert.deepEqual(summary(empty.validate(empty.plan())).percent,
+    { read: null, decisions: null, reviews: null, effective: null });
+});
+
+test("placeholder bases cannot certify a range or hide its recorded deviations", t => {
+  const h = fixture(t, { "a.txt": "one\ntwo" });
+  const rows = answer(h.plan());
+  const block = rows[1];
+  block.verified_by = "other";
+  block.checks[rules[0]].status = "fail";
+  block.checks[rules[0]].deviations = [{ line: 2, fact: "PRIVATE-SENTINEL" }];
+  for (const [i, basis] of ["同上。", "ＯＫ", " N/A ", "pass", "NOT_APPLICABLE",
+    "通过", "无", "符合", "n.a.", "…"].entries()) block.checks[rules[i]].basis = basis;
+  const result = h.validate(rows);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout + result.stderr, /PRIVATE-SENTINEL/);
+  const totals = summary(result);
+  assert.equal(totals.quality.placeholder_checks, 10);
+  assert.equal(totals.completed_checks, 0);
+  assert.equal(totals.completed_files, 0);
+  assert.equal(totals.completed_lines, 0);
+  assert.equal(totals.deviations, 1);
+  assert.equal(totals.fail, 1);
+  assert.equal(totals.quality.samples[0].rule, "SC-ORG-01");
+});
+
+test("specific repeated reasons are sampled without creating violations or leaking text", t => {
+  const h = fixture(t, { "doc.txt": "text" });
+  const rows = answer(h.plan());
+  const result = h.validate(rows);
+  assert.equal(result.status, 0);
+  const totals = summary(result);
+  assert.equal(totals.quality.repeated_blocks, 1);
+  assert.equal(totals.quality.placeholder_checks, 0);
+  assert.equal(totals.deviations, 0);
+  assert.equal(totals.percent.effective, 100);
+  assert.doesNotMatch(result.stdout + result.stderr, /Only documentation/);
+});
+
+function statusFixture(t, profile = "standard", scope = []) {
+  const h = fixture(t, { "doc.txt": "plain text" });
+  const dir = path.dirname(h.ledger);
+  const file = name => path.join(dir, name);
+  const refs = { surface: "docs", boundary: "local", subsystem: "examples", attack_class: "ATTACK-CLASSES.md#Access control" };
+  const { canonicalCoverageId } = require("./validate-coverage-ledger.cjs");
+  const unit = {
+    coverage_id: canonicalCoverageId(refs), canonical_refs: refs, surface: "Docs", boundary: "Local",
+    subsystem: "Examples", attack_class: "Access control", starting_paths: ["doc.txt"],
+    ordinary_attack_class_block: refs.attack_class, selected_companion_blocks: [], excluded_blocks: [],
+    prior_status: "none", attempts: [], wave: 1, status: "covered", agent_id: "reader",
+    reviewed_paths: ["doc.txt"], local_checks: [{ agent_id: "reader", reviewed_paths: ["doc.txt"],
+      method: "source", invariant: "Document contains sample text", result: "Text only", artifact: null }],
+    result_fingerprints: [], unresolved: [],
+  };
+  fs.writeFileSync(h.ledger, JSON.stringify([unit]));
+  const flags = scope.flatMap(s => ["--scope", s]);
+  const rows = answer(h.plan(...flags));
+  function save() { fs.writeFileSync(file("standards-results.jsonl"), jsonl(rows)); }
+  save();
+  const metadata = file("run-metadata.json");
+  fs.writeFileSync(metadata, JSON.stringify({ run_id: 1, repo: "demo", target: h.repo, profile, scope_paths: scope,
+    execution_policy: "source-only", run_status: "in_progress", source_ref: "rev1" }));
+  for (const name of ["REPORT.md", "FINDINGS-DETAIL.md", "NEEDS-VALIDATION.md", "architecture.md"]) {
+    fs.writeFileSync(file(name), "# Demo\n");
+  }
+  const read = () => JSON.parse(fs.readFileSync(metadata, "utf8"));
+  const run = (command, ...args) => spawnSync(process.execPath,
+    [path.join(__dirname, "run-status.cjs"), command, dir, ...args], { encoding: "utf8", timeout: 10000 });
+  const finish = () => run("finish", "--repo", h.repo, "--parent", "parent", ...flags);
+  const start = run("start");
+  assert.equal(start.status, 0, start.stderr);
+  return { ...h, file, run, finish, rows, save, read, metadata, unit };
+}
+
+test("run status separates delivered work from quick, scoped and full coverage", t => {
+  for (const [profile, scope, coverage] of [
+    ["standard", [], "complete"], ["deep", [], "complete"], ["quick", [], "partial"],
+    ["standard", ["doc.txt"], "partial"],
+  ]) {
+    const h = statusFixture(t, profile, scope);
+    const initial = h.read();
+    assert.equal(initial.run_status, "in_progress");
+    assert.equal(initial.finished_at, null);
+    const done = h.finish();
+    assert.equal(done.status, 0, done.stderr);
+    const data = h.read();
+    assert.equal(data.run_status, "completed");
+    assert.equal(data.coverage_status, coverage);
+    assert.equal(data.source_ref, "rev1");
+    assert.equal(data.started_at, initial.started_at);
+    assert.ok(Date.parse(data.finished_at) >= Date.parse(initial.started_at));
+    assert.equal(data.incomplete_reason, null);
+    assert.equal(data.standards_summary.percent.effective, 100);
+    assert.equal(data.standards_summary.quality.repeated_blocks, 1);
+    assert.equal(h.run("incomplete", "interrupted").status, 1);
+    assert.deepEqual(h.read(), data);
+  }
+});
+
+test("interruption, missing artifacts, unfinished units and validation errors cannot claim completion", t => {
+  const h = statusFixture(t);
+  assert.equal(h.run("incomplete", "   ").status, 1);
+  assert.equal(h.run("incomplete", "review interrupted").status, 0);
+  assert.equal(h.read().incomplete_reason, "review interrupted");
+  assert.ok(h.read().finished_at);
+  for (const [change, reason] of [
+    [a => fs.unlinkSync(a.file("architecture.md")), /architecture/],
+    [a => fs.writeFileSync(a.file("REPORT.md"), "  "), /REPORT/],
+    [a => fs.writeFileSync(a.findings, "{}"), /findings/],
+    [a => fs.writeFileSync(a.ledger, "broken"), /ledger/],
+    [a => fs.writeFileSync(a.ledger, JSON.stringify([{ ...a.unit, status: "planned", agent_id: null,
+      local_checks: [], reviewed_paths: [] }])), /unfinished/],
+    [a => { a.rows[1].checks[rules[0]].basis = "同上"; a.save(); }, /basis/],
+  ]) {
+    const a = statusFixture(t);
+    change(a);
+    assert.equal(a.finish().status, 1);
+    assert.equal(a.read().run_status, "incomplete");
+    assert.equal(a.read().coverage_status, "partial");
+    assert.match(a.read().incomplete_reason, reason);
+  }
+});
+
+test("mixed decisions retain separate report references for deviations and missing facts", t => {
+  const h = statusFixture(t);
+  h.rows[1].checks[rules[0]] = { status: "fail", basis: "Example documented",
+    deviations: [{ line: 1, fact: "Example deviation" }], missing: ["Deployment context"] };
+  h.save();
+  const report = h.file("REPORT.md");
+  fs.appendFileSync(report, "- [SC-ORG-01:2:D1] doc.txt line 1, example deviation\n");
+  assert.equal(h.finish().status, 1);
+  assert.equal(h.read().standards_summary.completed_lines, 0);
+  assert.equal(h.read().standards_summary.quality.omitted_items, 1);
+  h.rows[1].verified_by = "reviewer";
+  h.save();
+  assert.equal(h.finish().status, 1);
+  assert.match(h.read().incomplete_reason, /REPORT/);
+  assert.deepEqual(h.read().standards_summary.quality.samples.at(-1),
+    { kind: "omitted_item", row: 2, rule: "SC-ORG-01", item: "M1" });
+  fs.appendFileSync(report, "- [SC-ORG-01:2:M1] Deployment context missing\n");
+  const done = h.finish();
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(h.read().run_status, "completed");
+  assert.equal(h.read().incomplete_reason, null);
+  assert.equal(h.read().standards_summary.quality.omitted_items, 0);
+  assert.equal(h.read().standards_summary.deviations, 1);
+  assert.equal(h.read().standards_summary.missing_facts, 1);
+});
+
+test("finish rejects duplicate and stale report references even after all omissions are fixed", t => {
+  const h = statusFixture(t);
+  h.rows[1].verified_by = "other";
+  h.rows[1].checks[rules[0]] = { status: "uncertain", basis: "Missing context for this text",
+    deviations: [], missing: ["Context"] };
+  h.save();
+  const entry = "- [SC-ORG-01:2:M1] Missing context\n";
+  fs.appendFileSync(h.file("REPORT.md"), entry + entry + "- [SC-ORG-02:2:D1] Old entry\n");
+  assert.equal(h.finish().status, 1);
+  const { quality } = h.read().standards_summary;
+  assert.equal(quality.omitted_items, 0);
+  assert.equal(quality.unmatched_items, 2);
+  fs.writeFileSync(h.file("REPORT.md"), entry);
+  assert.equal(h.finish().status, 0);
+});
+
+test("finish cannot silently change the declared target or scope or reuse a stale summary", t => {
+  const h = statusFixture(t, "standard", ["doc.txt"]);
+  const initial = h.read();
+  assert.equal(h.run("start").status, 1);
+  assert.equal(h.run("finish", "--parent", "parent", "--repo", h.repo).status, 1);
+  assert.equal(h.run("finish", "--parent", "parent", "--repo", path.dirname(h.repo),
+    "--scope", "doc.txt").status, 1);
+  assert.deepEqual(h.read(), initial);
+  h.rows[1].checks[rules[0]].basis = "同上";
+  h.save();
+  assert.equal(h.finish().status, 1);
+  assert.equal(h.read().standards_summary.quality.placeholder_checks, 1);
+  h.write("doc.txt", "changed");
+  assert.equal(h.finish().status, 1);
+  assert.equal(h.read().standards_summary, null);
+  assert.match(h.read().incomplete_reason, /stale/);
+});
+
+test("an empty ledger or documented unresolved work keeps delivered coverage partial", t => {
+  for (const status of ["empty", "blocked", "deferred", "out_of_scope"]) {
+    const h = statusFixture(t);
+    const unit = { ...h.unit, status, unresolved: ["Document not available"] };
+    if (status !== "blocked") Object.assign(unit, { agent_id: null, reviewed_paths: [], local_checks: [] });
+    fs.writeFileSync(h.ledger, JSON.stringify(status === "empty" ? [] : [unit]));
+    const done = h.finish();
+    assert.equal(done.status, 0, done.stderr);
+    assert.equal(h.read().run_status, "completed");
+    assert.equal(h.read().coverage_status, "partial");
+  }
+});
+
+test("reject metadata links and duplicate keys without changing the original file", t => {
+  const h = statusFixture(t);
+  const original = fs.readFileSync(h.metadata, "utf8");
+  const malformed = '{"run_id":2,' + original.slice(1);
+  fs.writeFileSync(h.metadata, malformed);
+  assert.equal(h.run("incomplete", "interrupted").status, 1);
+  assert.equal(fs.readFileSync(h.metadata, "utf8"), malformed);
+  if (process.platform === "win32") return;
+  fs.unlinkSync(h.metadata);
+  const copy = h.file("copy.json");
+  fs.writeFileSync(copy, original);
+  fs.symlinkSync(copy, h.metadata);
+  assert.equal(h.finish().status, 1);
+  assert.equal(fs.readFileSync(copy, "utf8"), original);
+  assert.ok(fs.lstatSync(h.metadata).isSymbolicLink());
+});

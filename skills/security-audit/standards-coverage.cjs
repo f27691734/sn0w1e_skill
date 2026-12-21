@@ -124,10 +124,38 @@ function* readRows(file, api) {
   }
 }
 
+// Match whole stock replies, never keywords inside an actual explanation.
+const PLACEHOLDERS = new Set([
+  "", "ok", "na", "none", "unknown", "todo", "tbd", "same", "sameasabove", "seeabove",
+  "pass", "fail", "pending", "uncertain", "notapplicable", "compliant", "checked",
+  "同上", "如上", "见上", "略", "无", "是", "否", "通过", "符合", "合规", "不符合", "不合规",
+  "不适用", "无异常", "未发现问题", "无问题", "待补证", "待处理", "已检查", "未知", "不确定",
+]);
+function basisKey(value) {
+  return value.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}\p{Cf}]/gu, "");
+}
+
+// Truncate rather than rounding an almost complete review up to 100%.
+function percent(n, d) {
+  return d ? Math.floor(10000 * n / d) / 100 : null;
+}
+
+function completionErrors(totals) {
+  const errors = [];
+  if (totals.pending) errors.push("pending standards checks");
+  if (totals.quality.placeholder_checks) errors.push("placeholder standards basis");
+  if (totals.completed_reviews < totals.required_reviews) errors.push("missing independent review");
+  if (totals.inventory_gaps || !totals.files) errors.push("incomplete standards inventory");
+  if (totals.gaps && !errors.length) errors.push("unresolved standards gaps");
+  return errors;
+}
+
 function validate(opts, api) {
   const rows = readRows(opts.standards, api);
   const totals = {
-    files: 0, completed_files: 0, lines: 0, completed_lines: 0, blocks: 0,
+    files: 0, completed_files: 0, lines: 0, read_lines: 0, completed_lines: 0, blocks: 0,
+    required_reviews: 0, completed_reviews: 0, inventory_gaps: 0, missing_facts: 0,
+    quality: { placeholder_checks: 0, repeated_blocks: 0, samples: [] },
     checks: 0, completed_checks: 0, deviations: 0, gaps: 0, empty: 0, non_text: 0,
     pass: 0, fail: 0, uncertain: 0, not_applicable: 0, pending: 0,
   };
@@ -137,6 +165,9 @@ function validate(opts, api) {
   let diagnostics = 0;
   function gap(reason) {
     if (++diagnostics <= 100) console.error("Standards row " + number + ": " + reason);
+  }
+  function sample(kind, rule) {
+    if (totals.quality.samples.length < 100) totals.quality.samples.push({ row: number, rule, kind });
   }
   let fileComplete = false;
   try {
@@ -154,6 +185,7 @@ function validate(opts, api) {
           check(isDeepStrictEqual(row, expected), where + ": unexpected metadata");
           if (expected.gap || expected.classification) {
             totals.gaps++;
+            totals.inventory_gaps++;
             gap("source unavailable or file classification unresolved");
           }
           if (expected.empty) totals.empty++;
@@ -177,6 +209,8 @@ function validate(opts, api) {
       }
       let complete = true;
       let review = false;
+      const reasons = new Map();
+      let repeated = false;
       for (const id of RULES) {
         if (!assigned || !Object.hasOwn(checks, id)) {
           gap(id + " missing");
@@ -199,6 +233,11 @@ function validate(opts, api) {
           seen.add(key);
         }
         totals.deviations += c.deviations.length;
+        totals.missing_facts += c.missing.length;
+        if (opts.onItem) {
+          for (let i = 1; i <= c.deviations.length; i++) opts.onItem(number, id, "D", i);
+          for (let i = 1; i <= c.missing.length; i++) opts.onItem(number, id, "M", i);
+        }
         if (c.status === "pending") {
           gap(id + " pending");
           complete = false;
@@ -206,14 +245,36 @@ function validate(opts, api) {
           const allowed = c.deviations.length ? ["fail"] :
             c.missing.length ? ["uncertain"] : ["pass", "not_applicable"];
           check(allowed.includes(c.status), at + ": status conflicts with evidence");
-          totals.completed_checks++;
+          const key = basisKey(c.basis);
+          if (PLACEHOLDERS.has(key)) {
+            totals.quality.placeholder_checks++;
+            sample("placeholder_basis", id);
+            gap(id + " needs a specific basis");
+            complete = false;
+          } else {
+            totals.completed_checks++;
+            const count = (reasons.get(key) || 0) + 1;
+            reasons.set(key, count);
+            // Shared explanations can be valid, e.g. a block of documentation.
+            if (!repeated && count >= RULES.length / 2) {
+              repeated = true;
+              totals.quality.repeated_blocks++;
+              sample("repeated_basis", id);
+            }
+          }
         }
         if (c.deviations.length || c.missing.length) review = true;
         totals[c.status]++;
       }
+      // A conservative record of reading: every rule has a usable decision.
+      // Attestation is per range, including when several rules require review.
+      if (complete) totals.read_lines += length;
+      if (review) totals.required_reviews++;
       if (Object.hasOwn(row, "verified_by")) {
         check(assigned && owner(verified_by) && verified_by !== agent_id, where + ": invalid independent verifier");
+        if (review) totals.completed_reviews++;
       } else if (review) {
+        complete = false;
         gap("independent review missing");
         totals.gaps++;
       }
@@ -231,6 +292,12 @@ function validate(opts, api) {
     console.error("No reviewable text files in scope");
     totals.gaps++;
   }
+  totals.percent = {
+    read: percent(totals.read_lines, totals.lines),
+    decisions: percent(totals.completed_checks, totals.checks),
+    reviews: percent(totals.completed_reviews, totals.required_reviews),
+    effective: totals.inventory_gaps ? null : percent(totals.completed_lines, totals.lines),
+  };
   return totals;
 }
 
@@ -242,7 +309,8 @@ function runStandards(opts, api) {
     }
     const totals = validate(opts, api);
     console.log("Standards coverage: " + JSON.stringify(totals));
-    check(!totals.pending && !totals.gaps, "incomplete standards coverage or independent review");
+    const errors = completionErrors(totals);
+    check(!errors.length, errors.join(", "));
     return 0;
   } catch (error) {
     console.error("FAIL:", error instanceof CoverageError ? error.message : "cannot safely read standards data or source");
@@ -250,4 +318,4 @@ function runStandards(opts, api) {
   }
 }
 
-module.exports = { runStandards };
+module.exports = { runStandards, validate, completionErrors };

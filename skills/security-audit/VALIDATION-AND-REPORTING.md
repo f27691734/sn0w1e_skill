@@ -55,7 +55,7 @@ Derive reports from verified records, the final ledger and validated standards d
 2. Summarize static findings by severity, with fingerprint, title, affected location, source-supported impact and conditions. Identify carried records separately.
 3. List pending fingerprints and exact blockers separately. Count rejected records separately.
 4. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result.
-5. A separate **企业安全规范检查** section, even with no deviations. Report the policy digest, scope, excluded/empty files and gaps. From the validator totals give complete/total text files, covered/total physical lines and answered/expected range-rule checks. State partial coverage when any check, required review or inventory item is missing. A validation error or zero denominator cannot yield 100%. Coverage measures recorded review, never compliance or detection accuracy.
+5. A separate **企业安全规范检查** section, even with no deviations. Report the policy digest, scope, excluded/empty files and gaps. Report the [four coverage measures and item references](#standards-coverage-and-report-items) and complete/total text files from the validator totals. State partial coverage when any check, required review or inventory item is missing. A validation error or zero denominator cannot yield 100%. Coverage measures recorded review, never compliance or detection accuracy.
 6. Within that section break down all ten IDs by status. List each deviation with rule, path, line, redacted fact, then each unresolved condition and what evidence is missing. Include known deviations in partial rows. A mixed row counts once under its status, with individual deviations and missing facts listed separately. Link an existing finding only when independently justified. Do not count deviations in vulnerability severity totals.
 
 #### `FINDINGS-DETAIL.md`
@@ -65,3 +65,55 @@ For each static finding include the fingerprint, severity and confidence with re
 #### `NEEDS-VALIDATION.md`
 
 For each pending record include its fingerprint, claimed cause, source trace, evidence and exact missing facts without a rating. Write all three files even when a category is empty. State empty counts explicitly.
+
+#### Standards coverage and report items
+
+Use the final `Standards coverage` totals. The parent checks the underlying facts and corrects unsupported answers before reporting. These metrics describe the available records. They cannot prove what an agent read or whether every decision was correct.
+
+| Report label | `percent` key | Numerator / denominator |
+| --- | --- | --- |
+| 阅读记录 | `read` | `read_lines / lines` counts physical lines in ranges with ten substantive decisions, before independent review |
+| 判定完成 | `decisions` | `completed_checks / checks` counts individual substantive decisions across all range-rule pairs |
+| 独立复核 | `reviews` | `completed_reviews / required_reviews` counts each range with deviations or missing facts once |
+| 有效覆盖 | `effective` | `completed_lines / lines` credits a range only after all ten decisions and any required independent review |
+
+Show counts alongside percentages. Values truncate to two decimal places. A zero denominator yields `null` (not applicable). An unresolved inventory gap makes effective coverage unknown. Only fully credited files enter `completed_files`. A gap elsewhere in the run still limits overall coverage.
+
+Check `quality.placeholder_checks` and `quality.repeated_blocks` separately. A stock reply prevents completion while preserving the submitted status, deviations and missing facts. Five or more equal substantive reasons in one range, after normalization of case, width, punctuation and spacing, flag that range once for a spot check. Inspect the shared fact. Repetition alone leaves the decisions and coverage unchanged. `quality.samples` holds at most 100 locations, without evidence text. Keep quality warnings outside the deviation counts.
+
+In the enterprise section of `REPORT.md`, use one bullet per deviation and per missing fact. Use the rule ID, the 1-based line in the final `standards-results.jsonl` (header is line 1), and the 1-based position in that rule's `deviations` (`D`) or `missing` (`M`) array. Include the actual source path and source line or range in the explanation. For example, for one mixed decision on JSONL line 2:
+
+```md
+- [SC-ORG-01:2:D1] example.txt:12 — 输出接口接收了认证凭据原值。
+- [SC-ORG-01:2:M1] example.txt:14 — 另一处输出缺少字段来源，需补充字段映射。
+```
+
+Use no item references when both arrays are empty. The final check counts missing identifiers as `quality.omitted_items` and duplicate or unexpected ones as `quality.unmatched_items`. Either prevents delivery. The parent checks the meaning of each explanation against its evidence. The identifier check only verifies correspondence.
+
+#### Run status
+
+Only the parent runs these commands. Use the same absolute checkout, parent ID and repeated `--scope` arguments as in Phase 4. Pass paths as literal arguments. Initialize the metadata described in [write isolation](SKILL.md#write-isolation) before calling `start`. Use a string or integer run ID, a nonempty repo name and a source ref string or object.
+
+```sh
+node <skill-dir>/run-status.cjs start <output-dir>
+node <skill-dir>/run-status.cjs finish <output-dir> --repo <checkout> --parent <parent-id> [--scope <relative-path> ...]
+```
+
+Run `start` once before Phase 1 and `finish` after Phase 6. The latter checks all four Markdown files, revalidates findings, the ledger and standards, and reconciles report items against the final JSONL. Each Markdown file must be nonempty regular UTF-8 text within the same 5 MiB limit as the ledger. Empty categories still need a statement of zero results.
+
+| `run_status` | `coverage_status` | Meaning |
+| --- | --- | --- |
+| `in_progress` | `partial` | Initialized, delivery unverified |
+| `completed` | `complete` | Validated full-scope delivery with a populated ledger and no unresolved entries |
+| `completed` | `partial` | Delivered quick or scoped work, an empty ledger, or unresolved ledger entries |
+| `incomplete` | `partial` | Interrupted, unfinished units, failed validation or missing deliverables |
+
+`run-metadata.json` uses `schema_version: "1.0"` and UTC timestamps. `started_at` is stable. `finished_at` is null until either terminal state. `incomplete_reason` is null except for an incomplete run. `standards_summary` contains counts, percentages and quality checks when the finalizer can validate the rows. Otherwise it is null. Never substitute a previous snapshot.
+
+A failed delivery check writes an incomplete state and exits nonzero. Disclose the reason in the report. Correct the artifacts and repeat `finish` if possible. A completed run is closed. Bad arguments, a mismatched checkout or scope, or unreadable metadata require correction before writing a state. If interrupted before delivery, the parent or supervisor records a specific, redacted one-line reason:
+
+```sh
+node <skill-dir>/run-status.cjs incomplete <output-dir> "Independent review interrupted"
+```
+
+This command acknowledges recording the interruption with exit code zero. After a hard stop an unfinalized directory can still say `in_progress`. Consumers must check both status fields and treat missing or unknown states as unverified.

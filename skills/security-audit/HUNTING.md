@@ -106,7 +106,7 @@ Return a `standards` array in the existing response. Each element repeats its pl
 ```
 
 - Every check needs a concrete `basis`, a `deviations` array and a `missing` array of specific missing facts. Include redacted cross-file references in the basis. Anchor each deviation once to its responsible line within the assigned range. Do not discard separate occurrences or separate applicable rules.
-- An unfinished check is `pending`. Otherwise any proven deviation means `fail`, even alongside unresolved facts. With only missing facts use `uncertain`. With neither, use `pass` for established compliance or `not_applicable` with a reason. Neither a generic “OK” nor a bare status is sufficient.
+- An unfinished check is `pending`. Otherwise any proven deviation means `fail`, even alongside unresolved facts. With only missing facts use `uncertain`. With neither, use `pass` for established compliance or `not_applicable` with a reason. State the fact that supports this decision, including for `not_applicable`. Stock replies such as “同上”, “OK” and bare statuses leave the check unfinished. When one fact explains several rules, keep the accurate reason and make its scope clear. The parent [samples repeated reasons](VALIDATION-AND-REPORTING.md#standards-coverage-and-report-items).
 
 ## Structured hunter result
 
